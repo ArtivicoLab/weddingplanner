@@ -1,0 +1,2666 @@
+@import "./tokens.css";
+
+/* ============================================================
+   Wedding Planner — base stylesheet
+   "First Love" identity: warm ivory blush cards, deep wine ink, a serif
+   display face for headings/event names, a rose-red accent with an
+   antique gold secondary. Hand-written CSS, no framework.
+   ============================================================ */
+
+* { box-sizing: border-box; }
+html, body, #root { height: 100%; }
+body {
+  margin: 0;
+  font-family: var(--font);
+  background: var(--bg-grad);
+  background-attachment: fixed;
+  color: var(--ink);
+  -webkit-font-smoothing: antialiased;
+  overscroll-behavior-y: none;
+}
+h1, h2, h3, h4 { font-family: var(--font-display); font-weight: 700; margin: 0; letter-spacing: -0.01em; }
+p { margin: 0; }
+button, input, select, textarea { font-family: inherit; color: inherit; }
+button { cursor: pointer; }
+a { color: var(--accent-text); }
+img { max-width: 100%; display: block; }
+
+/* ---------- scrollbars ----------
+   The app has a lot of independently-scrolling regions now (sidebar nav,
+   the calendar's horizontal month scroll, the mobile tab bar, the seating
+   canvas, every bottom sheet) — a global rule here themes every one of
+   them at once instead of chasing each container down individually.
+   Firefox via scrollbar-width/-color, everyone else via ::-webkit-*. Mobile
+   browsers mostly render their own overlay scrollbar regardless and ignore
+   this, which is fine — it's a desktop-facing polish detail. */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--accent) var(--surface-2);
+}
+*::-webkit-scrollbar { width: 10px; height: 10px; }
+*::-webkit-scrollbar-track { background: var(--surface-2); }
+*::-webkit-scrollbar-thumb {
+  background: linear-gradient(180deg, var(--accent), var(--accent-2));
+  border-radius: var(--r-pill);
+}
+*::-webkit-scrollbar-thumb:hover {
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--accent), black 12%),
+    color-mix(in srgb, var(--accent-2), black 12%)
+  );
+}
+*::-webkit-scrollbar-corner { background: var(--surface-2); }
+
+/* ---------- layout shell ---------- */
+.app {
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+}
+/* position/z-index: lifts all real content above the fixed .petalfall
+   layer (see its own note) — without this the petals paint over cards. */
+.app__col { display: flex; flex-direction: column; min-height: 100dvh; position: relative; z-index: 1; }
+/* Every screen gets the same generous, fluid cap — not a flat 1160/1400px,
+   but a percentage-of-viewport ceiling so a laptop and an ultrawide monitor
+   both get a page that actually fills the space it's given instead of
+   stranding content in a narrow center column with empty gutters on either
+   side. No screen opts back into a narrower width at the page-container
+   level; where a specific block of content (e.g. Privacy's body text)
+   genuinely reads better narrower, that's a max-width on the content block
+   itself, not on the whole page. */
+.app__main {
+  position: relative; /* containing block for .cornerdecor — see its own comment */
+  isolation: isolate; /* explicit stacking context, so .cornerdecor's negative z-index resolves unambiguously against this element's own children, not against whatever context its `animation` below happens to trigger implicitly */
+  flex: 1;
+  width: 100%;
+  max-width: min(1520px, 96vw);
+  margin: 0 auto;
+  padding: var(--sp-4) var(--sp-4) calc(96px + var(--safe-bottom));
+  animation: page-in 260ms var(--ease);
+}
+@keyframes page-in {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: none; }
+}
+
+@media (min-width: 900px) {
+  .app { flex-direction: row; }
+  .app__col { flex: 1; min-width: 0; }
+  .app__main { padding: var(--sp-6) var(--sp-8) var(--sp-8); }
+}
+/* NOTE: the responsive show/hide for .sidebar/.tabbar lives AFTER both
+   components' own rules (see "responsive chrome" below) — a media query adds
+   no specificity, so hiding them up here would silently lose the cascade to
+   the later `display: flex` in each component's base rule. That exact bug
+   shipped once: both bars visible at every width. */
+
+/* ---------- top app bar (mobile) ---------- */
+.appbar {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  padding: calc(var(--sp-3) + var(--safe-top)) var(--sp-4) var(--sp-3);
+  background: color-mix(in srgb, var(--bg) 88%, transparent);
+  backdrop-filter: blur(10px);
+  border-bottom: 1px solid var(--hairline);
+}
+.appbar__brand {
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 17px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.appbar__brandimg { border-radius: 6px; box-shadow: 0 4px 12px color-mix(in srgb, var(--accent) 30%, transparent); }
+.appbar__brandbtn { border: none; background: none; padding: 0; display: flex; cursor: pointer; }
+.appbar__spacer { flex: 1; }
+.appbar__tour { display: none; }
+@media (min-width: 900px) { .appbar { display: none; } }
+
+/* ---------- floating live ticker (mobile) ----------
+   NOT part of the page flow: floats in the bottom-right corner, in front of
+   every screen's content, rows stacking upward from a close button anchored
+   at the bottom (three iterations to land here: a full-width scrolling bar
+   under the header, then a top-right pill/card badge, then this — "on the
+   right bottom corner going up just the same way as the left panel but just
+   text without the panel showing on top of everything"). The desktop
+   Sidebar's own feed rows (.sidebar__feedrow) have no background of their
+   own either, just plain text over the sidebar's panel — same idea here,
+   just plain text with no shadow either, floating directly over whatever's
+   underneath. Same rotating window of rows the Sidebar shows, just
+   anchored bottom-right instead of living in a side panel. z-index 45:
+   above the tab bar (30) and its edit
+   bar (40) so it's truly in front of normal content, but below the sheet
+   scrim (50) so opening any bottom sheet still covers it. Bottom offset
+   matches .toaster's (84px + safe-bottom) so it clears the tab bar the same
+   way toasts already do. Hidden entirely on desktop (>=900px), where the
+   Sidebar's own feed already covers the job. */
+.liveticker {
+  position: fixed;
+  right: 14px;
+  bottom: calc(84px + var(--safe-bottom));
+  z-index: 45;
+  max-width: min(260px, calc(100vw - 28px));
+  display: flex;
+  flex-direction: column-reverse;
+  align-items: flex-end;
+  gap: 6px;
+  /* Floats in front of every screen's content by design, but it must never
+     steal a tap from whatever's underneath (e.g. the Danger Zone's lock
+     latches, which sit in the same bottom-right corner once scrolled into
+     view) — only its own close button opts back in below. */
+  pointer-events: none;
+}
+@media (min-width: 900px) { .liveticker { display: none; } }
+.liveticker__item {
+  display: block;
+  max-width: 100%;
+  font-size: 12.5px;
+  text-align: right;
+  /* Full message, always — a long guest/event name wraps onto a second line
+     instead of being cut off with an ellipsis (confirmed live: "Marcus Webb
+     arriving 8:50 AM for Tech Summit" needs ~290px, well past the old fixed
+     220px width, so it was silently losing "...Tech Summit" every time). */
+  white-space: normal;
+  overflow-wrap: break-word;
+  animation: liveticker-in 320ms var(--ease) backwards;
+}
+@media (prefers-reduced-motion: reduce) { .liveticker__item { animation: none; } }
+@keyframes liveticker-in {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: none; }
+}
+.liveticker__livedot {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-right: 5px;
+  border-radius: 50%;
+  background: var(--accent);
+  animation: now-pulse 2s infinite;
+}
+@media (prefers-reduced-motion: reduce) { .liveticker__livedot { animation: none; } }
+.liveticker__name { font-weight: 800; }
+.liveticker__msg { color: var(--ink); margin-left: 5px; }
+.liveticker__close {
+  flex: none;
+  border: none;
+  background: none;
+  padding: 2px;
+  display: grid;
+  place-items: center;
+  color: var(--muted);
+  pointer-events: auto;
+}
+.liveticker__close:hover { color: var(--accent); }
+
+/* ---------- corner decoration (desktop only) ----------
+   A quiet ambient flourish for all four corners of the content column
+   (owner-supplied art, explicit request: "for the corners of the app").
+   Desktop-only (>=900px): below that the Sidebar disappears and the
+   Appbar/TabBar/LiveTicker claim every corner of a ~390px screen for real
+   controls (brand mark, sync pill, tab targets — .liveticker's own note
+   above documents the bottom-right corner already being contested), so
+   there's no free corner on mobile to float an image without covering
+   something tappable. All four pieces are mirrored/rotated from the SAME
+   one asset instead of shipping four near-duplicate files.
+
+   Deliberately position:absolute inside .app__main, NOT position:fixed to
+   the viewport — confirmed live (screenshot from a real, taller browser
+   window) that `fixed` reads as "sticky": it stays glued to the screen
+   while the page scrolls underneath, so whatever content happens to pass
+   beneath a fixed corner at any given scroll depth gets covered, and that
+   changes with every scroll position and every screen's content length —
+   impossible to verify safe for all of them. Anchoring inside .app__main
+   (see its own position:relative) makes each piece part of the PAGE
+   instead of the viewport: it scrolls away with the content around it,
+   like a letterhead mark, and "what's underneath" is fixed once by
+   document position rather than changing as the user scrolls.
+
+   z-index:-1, not positive: within .app__main's own stacking context (see
+   its `isolation: isolate`), a negative z-index child paints behind ALL of
+   .app__main's ordinary (non-positioned) children — every card, every
+   heading — regardless of DOM order. That makes overlap harmless by
+   construction: a card's own --surface background fully hides the piece
+   where they overlap, and text (which has no fill of its own between/
+   around its glyphs) renders crisp on top instead of being covered — no
+   hand-tuning an offset per screen to dodge specific headings/cards, the
+   way an earlier version of this had to.
+
+   The `isolation: isolate` on .app__main is load-bearing, not decorative:
+   without it, this same negative z-index rendered completely invisible
+   instead of "behind content" — confirmed live at full opacity, even in
+   provably empty space. Likely cause: .app__main's own `animation` (it
+   targets opacity/transform) implicitly promotes it to its own compositing
+   layer, and negative-z-index children of an IMPLICITLY-promoted layer
+   didn't composite correctly here. Forcing an explicit, unambiguous
+   stacking context up front fixed it. */
+.cornerdecor { display: none; }
+@media (min-width: 900px) {
+  .cornerdecor { display: block; }
+}
+.cornerdecor__piece {
+  position: absolute;
+  width: 130px;
+  height: auto;
+  opacity: 0.45;
+  pointer-events: none;
+  z-index: -1;
+}
+.cornerdecor__piece--tl { left: 0; top: 0; }
+.cornerdecor__piece--bl { left: 0; bottom: 0; transform: scaleY(-1); }
+.cornerdecor__piece--tr { right: 0; top: 0; transform: scaleX(-1); }
+.cornerdecor__piece--br { right: 0; bottom: 0; transform: rotate(180deg); }
+:root[data-theme="dark"] .cornerdecor__piece { opacity: 0.32; }
+
+/* ---------- falling petals (ambient background layer) ----------
+   Shapes/palette/motion rationale lives in components/PetalFall.tsx.
+
+   position:fixed here is correct where .cornerdecor's own note above
+   explains fixed was WRONG for it: that piece is opaque art that would
+   cover whatever content happened to scroll under it, so it had to be
+   anchored to the page. These petals are the opposite — a weather effect
+   that must keep falling through the viewport regardless of scroll depth,
+   and they never cover anything because they paint BEHIND every card and
+   every line of text (see z-index below) and take no pointer events.
+
+   z-index:0 (not -1) with .app__col/.sidebar lifted to z-index:1: .app is
+   not a stacking context, so a negative z-index here would sink the layer
+   behind the <body> background gradient and vanish entirely. Sitting at 0
+   under two explicitly-lifted siblings puts it exactly between the page
+   background and all content: full strength in the page gutters and the
+   gaps between cards, and knocked back to a faint tint where it passes
+   under a card (see .card's deliberately 92%-opaque background — with an
+   opaque card this layer is invisible on card-dense screens, since
+   --surface and --bg are the same flat cream in theme pass 3). Text
+   always sits above it and stays crisp by construction, with no
+   per-screen tuning. The .sidebar is opaque in this theme, so it covers
+   the layer entirely — intended, the nav stays a solid anchor.
+
+   Motion: fall -> pile -> flush, on a single shared 26s clock. Every
+   petal falls for a constant-speed 30%-of-cycle (~7.8s) span — a slow,
+   graceful drift, not a plummet — so fall SPEED never varies, only fall
+   TIMING does (physically plausible; varying DURATION instead would make
+   some petals visibly crawl and others zip). It settles into --pf-rest
+   (computed in PetalFall.tsx as "100vh minus this petal's own height and
+   its random 2-20px resting depth" — the ~20px accumulation band the
+   owner asked for) tumbling a genuine turn or more on the way down
+   (--pf-spin, ~260-640deg total), then HOLDS at rest — at a random angle
+   close to the full ±180deg range, not a narrow upright wobble, so the
+   pile looks scattered rather than standing at attention — via identical
+   values at its landing stop and at the shared 91% mark, which is what
+   makes it look like it's sitting still while later petals keep landing
+   beside it. 91%-100% is the flush: every petal's timeline reaches that
+   mark at the same instant (that's the entire reason this is 6
+   hand-written `@keyframes` blocks instead of one generated per petal —
+   keyframe PERCENTAGES can't come from a var()/custom property, only the
+   values at each stop can, so genuine synchronization across petals
+   requires each on the same-duration timeline with the same tail stops),
+   so the whole pile sweeps down and fades together instead of draining
+   one at a time. Loops after 100%, which lands back on 0% (invisible,
+   above the viewport) with no visible snap because both ends of the loop
+   are fully transparent. */
+.petalfall {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+.petalfall__petal {
+  position: absolute;
+  top: 0;
+  left: var(--pf-left);
+  width: var(--pf-size);
+  height: calc(var(--pf-size) * 1.22);
+  will-change: transform, opacity;
+  animation-duration: 26s;
+  animation-timing-function: linear;
+  animation-iteration-count: infinite;
+}
+.petalfall__art { display: block; }
+/* Six landing slots spaced across the accumulate window (0-91%), each a
+   full copy of the same fall -> land -> hold -> flush shape so only the
+   stop PERCENTAGES differ: start%, fade-in (start+1)%, mid-fall
+   (start+15)%, land (start+30)% — a fixed 30%-of-cycle (~7.8s) span for
+   EVERY slot, so fall SPEED reads the same for every petal and only
+   fall TIMING is staggered (varying duration instead would make some
+   petals visibly crawl and others plummet) — then the shared 91% hold
+   end / 96% flush-mid / 100% reset every slot ends on.
+
+   Rotation is deliberately wide-range, not a small wobble: `rotate()` at
+   the fade/mid stops is a fraction of --pf-tilt's independent sibling
+   --pf-spin (a random ~260-640deg total turn set in PetalFall.tsx), so
+   each petal tumbles a genuine turn or more while falling, then SETTLES
+   at --pf-tilt — itself randomized across nearly the full ±180deg, not a
+   narrow upright range — so the pile reads as petals resting at whatever
+   angle they happened to land at, not a row of tiny soldiers standing up
+   in a line. The 96%/100% flush stops add a further kick off --pf-tilt
+   as the pile is swept away. */
+@keyframes pf-vert-0 {
+  0% {
+    transform: translate3d(0, var(--pf-start), 0) rotate3d(0, 1, 0, 0deg) rotate(0deg);
+    opacity: 0;
+    animation-timing-function: ease-in;
+  }
+  1% {
+    transform: translate3d(calc(var(--pf-flip) * var(--pf-swayamt) * 0.2), calc(var(--pf-start) * 0.92), 0) rotate3d(0, 1, 0, 15deg) rotate(calc(var(--pf-spin) * 0.18));
+    opacity: var(--pf-opacity);
+  }
+  15% {
+    transform: translate3d(calc(var(--pf-flip) * var(--pf-swayamt)), calc(var(--pf-start) * 0.4 + var(--pf-rest) * 0.6), 0) rotate3d(0, 1, 0, 180deg) rotate(calc(var(--pf-spin) * 0.6));
+    opacity: var(--pf-opacity);
+    animation-timing-function: ease-out;
+  }
+  30% {
+    transform: translate3d(calc(var(--pf-flip) * var(--pf-swayamt) * 0.25), var(--pf-rest), 0) rotate3d(0, 1, 0, 360deg) rotate(var(--pf-tilt));
+    opacity: var(--pf-opacity);
+  }
+  91% {
+    transform: translate3d(calc(var(--pf-flip) * var(--pf-swayamt) * 0.25), var(--pf-rest), 0) rotate3d(0, 1, 0, 360deg) rotate(var(--pf-tilt));
+    opacity: var(--pf-opacity);
+    animation-timing-function: ease-in;
+  }
+  96% {
+    transform: translate3d(calc(var(--pf-flip) * var(--pf-swayamt) * 0.6), calc(var(--pf-rest) + 18vh), 0) rotate3d(0, 1, 0, 360deg) rotate(calc(var(--pf-tilt) + var(--pf-flip) * 70deg));
+    opacity: calc(var(--pf-opacity) * 0.5);
+  }
+  100% {
+    transform: translate3d(calc(var(--pf-flip) * var(--pf-swayamt) * 0.8), calc(var(--pf-rest) + 46vh), 0) rotate3d(0, 1, 0, 380deg) rotate(calc(var(--pf-tilt) + var(--pf-flip) * 130deg));
+    opacity: 0;
+  }
+}
+@keyframes pf-vert-1 {
+  0%, 11% {
+    transform: translate3d(0, var(--pf-start), 0) rotate3d(0, 1, 0, 0deg) rotate(0deg);
+    opacity: 0;
+  }
+  12% {
+    transform: translate3d(calc(var(--pf-flip) * var(--pf-swayamt) * 0.2), calc(var(--pf-start) * 0.92), 0) rotate3d(0, 1, 0, 15deg) rotate(calc(var(--pf-spin) * 0.18));
+    opacity: var(--pf-opacity);
+    animation-timing-function: ease-in;
+  }
+  26% {
+    transform: translate3d(calc(var(--pf-flip) * var(--pf-swayamt)), calc(var(--pf-start) * 0.4 + var(--pf-rest) * 0.6), 0) rotate3d(0, 1, 0, 180deg) rotate(calc(var(--pf-spin) * 0.6));
+    opacity: var(--pf-opacity);
+    animation-timing-function: ease-out;
+  }
+  41% {
+    transform: translate3d(calc(var(--pf-flip) * var(--pf-swayamt) * 0.25), var(--pf-rest), 0) rotate3d(0, 1, 0, 360deg) rotate(var(--pf-tilt));
+    opacity: var(--pf-opacity);
+  }
+  91% {
+    transform: translate3d(calc(var(--pf-flip) * var(--pf-swayamt) * 0.25), var(--pf-rest), 0) rotate3d(0, 1, 0, 360deg) rotate(var(--pf-tilt));
+    opacity: var(--pf-opacity);
+    animation-timing-function: ease-in;
+  }
+  96% {
+    transform: translate3d(calc(var(--pf-flip) * var(--pf-swayamt) * 0.6), calc(var(--pf-rest) + 18vh), 0) rotate3d(0, 1, 0, 360deg) rotate(calc(var(--pf-tilt) + var(--pf-flip) * 70deg));
+    opacity: calc(var(--pf-opacity) * 0.5);
+  }
+  100% {
+    transform: translate3d(calc(var(--pf-flip) * var(--pf-swayamt) * 0.8), calc(var(--pf-rest) + 46vh), 0) rotate3d(0, 1, 0, 380deg) rotate(calc(var(--pf-tilt) + var(--pf-flip) * 130deg));
+    opacity: 0;
+  }
+}
+@keyframes pf-vert-2 {
+  0%, 22% {
+    transform: translate3d(0, var(--pf-start), 0) rotate3d(0, 1, 0, 0deg) rotate(0deg);
+    opacity: 0;
+  }
+  23% {
+    transform: translate3d(calc(var(--pf-flip) * var(--pf-swayamt) * 0.2), calc(var(--pf-start) * 0.92), 0) rotate3d(0, 1, 0, 15deg) rotate(calc(var(--pf-spin) * 0.18));
+    opacity: var(--pf-opacity);
+    animation-timing-function: ease-in;
+  }
+  37% {
+    transform: translate3d(calc(var(--pf-flip) * var(--pf-swayamt)), calc(var(--pf-start) * 0.4 + var(--pf-rest) * 0.6), 0) rotate3d(0, 1, 0, 180deg) rotate(calc(var(--pf-spin) * 0.6));
+    opacity: var(--pf-opacity);
+    animation-timing-function: ease-out;
+  }
+  52% {
+    transform: translate3d(calc(var(--pf-flip) * var(--pf-swayamt) * 0.25), var(--pf-rest), 0) rotate3d(0, 1, 0, 360deg) rotate(var(--pf-tilt));
+    opacity: var(--pf-opacity);
+  }
+  91% {
+    transform: translate3d(calc(var(--pf-flip) * var(--pf-swayamt) * 0.25), var(--pf-rest), 0) rotate3d(0, 1, 0, 360deg) rotate(var(--pf-tilt));
+    opacity: var(--pf-opacity);
+    animation-timing-function: ease-in;
+  }
+  96% {
+    transform: translate3d(calc(var(--pf-flip) * var(--pf-swayamt) * 0.6), calc(var(--pf-rest) + 18vh), 0) rotate3d(0, 1, 0, 360deg) rotate(calc(var(--pf-tilt) + var(--pf-flip) * 70deg));
+    opacity: calc(var(--pf-opacity) * 0.5);
+  }
+  100% {
+    transform: translate3d(calc(var(--pf-flip) * var(--pf-swayamt) * 0.8), calc(var(--pf-rest) + 46vh), 0) rotate3d(0, 1, 0, 380deg) rotate(calc(var(--pf-tilt) + var(--pf-flip) * 130deg));
+    opacity: 0;
+  }
+}
+@keyframes pf-vert-3 {
+  0%, 33% {
+    transform: translate3d(0, var(--pf-start), 0) rotate3d(0, 1, 0, 0deg) rotate(0deg);
+    opacity: 0;
+  }
+  34% {
+    transform: translate3d(calc(var(--pf-flip) * var(--pf-swayamt) * 0.2), calc(var(--pf-start) * 0.92), 0) rotate3d(0, 1, 0, 15deg) rotate(calc(var(--pf-spin) * 0.18));
+    opacity: var(--pf-opacity);
+    animation-timing-function: ease-in;
+  }
+  48% {
+    transform: translate3d(calc(var(--pf-flip) * var(--pf-swayamt)), calc(var(--pf-start) * 0.4 + var(--pf-rest) * 0.6), 0) rotate3d(0, 1, 0, 180deg) rotate(calc(var(--pf-spin) * 0.6));
+    opacity: var(--pf-opacity);
+    animation-timing-function: ease-out;
+  }
+  63% {
+    transform: translate3d(calc(var(--pf-flip) * var(--pf-swayamt) * 0.25), var(--pf-rest), 0) rotate3d(0, 1, 0, 360deg) rotate(var(--pf-tilt));
+    opacity: var(--pf-opacity);
+  }
+  91% {
+    transform: translate3d(calc(var(--pf-flip) * var(--pf-swayamt) * 0.25), var(--pf-rest), 0) rotate3d(0, 1, 0, 360deg) rotate(var(--pf-tilt));
+    opacity: var(--pf-opacity);
+    animation-timing-function: ease-in;
+  }
+  96% {
+    transform: translate3d(calc(var(--pf-flip) * var(--pf-swayamt) * 0.6), calc(var(--pf-rest) + 18vh), 0) rotate3d(0, 1, 0, 360deg) rotate(calc(var(--pf-tilt) + var(--pf-flip) * 70deg));
+    opacity: calc(var(--pf-opacity) * 0.5);
+  }
+  100% {
+    transform: translate3d(calc(var(--pf-flip) * var(--pf-swayamt) * 0.8), calc(var(--pf-rest) + 46vh), 0) rotate3d(0, 1, 0, 380deg) rotate(calc(var(--pf-tilt) + var(--pf-flip) * 130deg));
+    opacity: 0;
+  }
+}
+@keyframes pf-vert-4 {
+  0%, 44% {
+    transform: translate3d(0, var(--pf-start), 0) rotate3d(0, 1, 0, 0deg) rotate(0deg);
+    opacity: 0;
+  }
+  45% {
+    transform: translate3d(calc(var(--pf-flip) * var(--pf-swayamt) * 0.2), calc(var(--pf-start) * 0.92), 0) rotate3d(0, 1, 0, 15deg) rotate(calc(var(--pf-spin) * 0.18));
+    opacity: var(--pf-opacity);
+    animation-timing-function: ease-in;
+  }
+  59% {
+    transform: translate3d(calc(var(--pf-flip) * var(--pf-swayamt)), calc(var(--pf-start) * 0.4 + var(--pf-rest) * 0.6), 0) rotate3d(0, 1, 0, 180deg) rotate(calc(var(--pf-spin) * 0.6));
+    opacity: var(--pf-opacity);
+    animation-timing-function: ease-out;
+  }
+  74% {
+    transform: translate3d(calc(var(--pf-flip) * var(--pf-swayamt) * 0.25), var(--pf-rest), 0) rotate3d(0, 1, 0, 360deg) rotate(var(--pf-tilt));
+    opacity: var(--pf-opacity);
+  }
+  91% {
+    transform: translate3d(calc(var(--pf-flip) * var(--pf-swayamt) * 0.25), var(--pf-rest), 0) rotate3d(0, 1, 0, 360deg) rotate(var(--pf-tilt));
+    opacity: var(--pf-opacity);
+    animation-timing-function: ease-in;
+  }
+  96% {
+    transform: translate3d(calc(var(--pf-flip) * var(--pf-swayamt) * 0.6), calc(var(--pf-rest) + 18vh), 0) rotate3d(0, 1, 0, 360deg) rotate(calc(var(--pf-tilt) + var(--pf-flip) * 70deg));
+    opacity: calc(var(--pf-opacity) * 0.5);
+  }
+  100% {
+    transform: translate3d(calc(var(--pf-flip) * var(--pf-swayamt) * 0.8), calc(var(--pf-rest) + 46vh), 0) rotate3d(0, 1, 0, 380deg) rotate(calc(var(--pf-tilt) + var(--pf-flip) * 130deg));
+    opacity: 0;
+  }
+}
+@keyframes pf-vert-5 {
+  0%, 55% {
+    transform: translate3d(0, var(--pf-start), 0) rotate3d(0, 1, 0, 0deg) rotate(0deg);
+    opacity: 0;
+  }
+  56% {
+    transform: translate3d(calc(var(--pf-flip) * var(--pf-swayamt) * 0.2), calc(var(--pf-start) * 0.92), 0) rotate3d(0, 1, 0, 15deg) rotate(calc(var(--pf-spin) * 0.18));
+    opacity: var(--pf-opacity);
+    animation-timing-function: ease-in;
+  }
+  70% {
+    transform: translate3d(calc(var(--pf-flip) * var(--pf-swayamt)), calc(var(--pf-start) * 0.4 + var(--pf-rest) * 0.6), 0) rotate3d(0, 1, 0, 180deg) rotate(calc(var(--pf-spin) * 0.6));
+    opacity: var(--pf-opacity);
+    animation-timing-function: ease-out;
+  }
+  85% {
+    transform: translate3d(calc(var(--pf-flip) * var(--pf-swayamt) * 0.25), var(--pf-rest), 0) rotate3d(0, 1, 0, 360deg) rotate(var(--pf-tilt));
+    opacity: var(--pf-opacity);
+  }
+  91% {
+    transform: translate3d(calc(var(--pf-flip) * var(--pf-swayamt) * 0.25), var(--pf-rest), 0) rotate3d(0, 1, 0, 360deg) rotate(var(--pf-tilt));
+    opacity: var(--pf-opacity);
+    animation-timing-function: ease-in;
+  }
+  96% {
+    transform: translate3d(calc(var(--pf-flip) * var(--pf-swayamt) * 0.6), calc(var(--pf-rest) + 18vh), 0) rotate3d(0, 1, 0, 360deg) rotate(calc(var(--pf-tilt) + var(--pf-flip) * 70deg));
+    opacity: calc(var(--pf-opacity) * 0.5);
+  }
+  100% {
+    transform: translate3d(calc(var(--pf-flip) * var(--pf-swayamt) * 0.8), calc(var(--pf-rest) + 46vh), 0) rotate3d(0, 1, 0, 380deg) rotate(calc(var(--pf-tilt) + var(--pf-flip) * 130deg));
+    opacity: 0;
+  }
+}
+.petalfall__petal--v0 { animation-name: pf-vert-0; }
+.petalfall__petal--v1 { animation-name: pf-vert-1; }
+.petalfall__petal--v2 { animation-name: pf-vert-2; }
+.petalfall__petal--v3 { animation-name: pf-vert-3; }
+.petalfall__petal--v4 { animation-name: pf-vert-4; }
+.petalfall__petal--v5 { animation-name: pf-vert-5; }
+/* Thinner field on phones: fewer composited layers on the weakest devices,
+   and a ~390px screen reads as crowded at the full desktop count. */
+@media (max-width: 899px) {
+  .petalfall__petal:nth-child(n + 11) { display: none; }
+}
+/* Dark theme ("Old Flame") is near-black — full-strength pastels would
+   read as confetti against it rather than ambience. */
+:root[data-theme="dark"] .petalfall { opacity: 0.55; }
+/* An ambient decorative effect is exactly what this preference is for —
+   frozen petals hanging mid-air would look broken, so the layer goes. */
+@media (prefers-reduced-motion: reduce) { .petalfall { display: none; } }
+@media print { .petalfall { display: none; } }
+
+.brand-demo {
+  font-family: var(--font);
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--accent-text);
+  background: var(--accent-soft);
+  border-radius: var(--r-pill);
+  padding: 2px 8px;
+}
+
+.avatar {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  border: none;
+  background: linear-gradient(135deg, var(--accent), var(--accent-2));
+  color: #fff;
+  font-weight: 800;
+  font-size: 12px;
+  display: grid;
+  place-items: center;
+  flex: none;
+}
+
+/* ---------- sidebar (desktop) ---------- */
+.sidebar {
+  width: 258px;
+  flex: none;
+  position: sticky;
+  top: 0;
+  z-index: 1; /* above the fixed .petalfall layer — see its note */
+  /* Frosted glass, not a flat panel: translucent over the page's own soft
+     gradient, same technique the mobile .appbar/.tabbar already use. */
+  background: color-mix(in srgb, var(--surface) 72%, transparent);
+  backdrop-filter: blur(20px);
+  border-right: 1px solid var(--hairline);
+  display: flex;
+  flex-direction: column;
+  height: 100dvh;
+  overflow: hidden;
+}
+.sidebar__brand {
+  position: relative;
+  z-index: 0;
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 18px;
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  padding: var(--sp-5) var(--sp-4) var(--sp-3);
+}
+/* The title must stay on one line: with the Demo badge alongside it, the
+   sidebar's fixed 258px was just narrow enough to wrap "Planner". Badge never
+   shrinks; the name absorbs any remaining slack instead of breaking. */
+.sidebar__brandname { white-space: nowrap; }
+.sidebar__brand .brand-demo { flex: none; padding: 2px 6px; }
+/* A soft, fixed glow behind the brand mark, the same "candlelight" touch
+   cards/the hero use elsewhere, so the sidebar has a little atmosphere
+   instead of reading as a flat, static panel. */
+.sidebar__brand::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  top: -40px;
+  left: -60px;
+  width: 220px;
+  height: 220px;
+  border-radius: 50%;
+  background: radial-gradient(circle, color-mix(in srgb, var(--accent-2) 16%, transparent), transparent 70%);
+  pointer-events: none;
+}
+.sidebar__brandimg { border-radius: 8px; box-shadow: 0 4px 12px color-mix(in srgb, var(--accent) 30%, transparent); }
+.sidebar__scroll { flex: 1; overflow-y: auto; padding: 0 var(--sp-2) var(--sp-3); }
+.sidebar__group { margin-bottom: var(--sp-3); }
+.sidebar__grouptitle {
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+  padding: var(--sp-2) var(--sp-3) 6px;
+}
+.sidebar__item {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  border: none;
+  background: none;
+  padding: 9px var(--sp-3);
+  border-radius: var(--r-input);
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--ink);
+  text-align: left;
+  transition: background 140ms var(--ease), transform 140ms var(--ease);
+}
+.sidebar__item:hover { background: var(--surface-2); transform: translateX(2px); }
+/* A soft two-hue gradient pill (pink into lavender) for the active
+   destination, instead of a flat tint: the same pairing the primary
+   button and "today" marker use, so the eye learns one signature. A
+   faint matching glow keeps it from reading as just another flat row. */
+.sidebar__item--on {
+  background: linear-gradient(90deg, var(--accent), var(--accent-2));
+  color: #fff;
+  box-shadow: 0 2px 10px color-mix(in srgb, var(--accent) 16%, transparent);
+}
+.sidebar__item--on:hover { transform: none; }
+.sidebar__coachbtn { margin: 0 var(--sp-2) var(--sp-2); width: calc(100% - 16px); }
+.sidebar__ico {
+  width: 28px;
+  height: 28px;
+  border-radius: 10px;
+  display: grid;
+  place-items: center;
+  flex: none;
+  color: var(--ink);
+  box-shadow: 0 2px 5px rgba(74, 58, 74, 0.1);
+}
+.sidebar__badge {
+  margin-left: auto;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--accent-text);
+  background: var(--accent-soft);
+  border-radius: var(--r-pill);
+  padding: 2px 8px;
+}
+.sidebar__item--on .sidebar__badge { background: color-mix(in srgb, var(--surface) 65%, transparent); }
+
+/* A compact "upcoming events" feed filling the sidebar's own dead space
+   below the nav groups, styled like a livestream chat scrollback (the
+   inspiration was literally "chats on Kick"): a colorful bold name, a
+   short plain-text status next to it, tight single-line-first rows. Rows
+   fade/slide in once on mount (staggered per row in Sidebar.tsx) for a
+   little personality, not because it's an actually-live feed. */
+.sidebar__feedrow {
+  display: block;
+  width: 100%;
+  border: none;
+  background: none;
+  padding: 6px var(--sp-3);
+  border-radius: var(--r-input);
+  text-align: left;
+  animation: sidebar-feed-in 320ms var(--ease) backwards;
+}
+.sidebar__feedrow:hover { background: var(--surface-2); }
+/* System messages (Sync/Settings/Tasks/Budget) have nothing to click
+   through to, unlike an event row: no hover highlight, so the row doesn't
+   falsely read as interactive. */
+.sidebar__feedrow--static:hover { background: none; }
+@keyframes sidebar-feed-in {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: none; }
+}
+.sidebar__feedline { font-size: 12.5px; line-height: 1.4; }
+.sidebar__feedname { font-weight: 700; }
+.sidebar__feedmsg { color: var(--muted); }
+.sidebar__feeddot {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-right: 5px;
+  border-radius: 50%;
+  background: var(--accent);
+  animation: now-pulse 2s infinite;
+}
+@media (prefers-reduced-motion: reduce) { .sidebar__feeddot { animation: none; } }
+.sidebar__feedhead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: var(--sp-2) var(--sp-3) 6px;
+}
+.sidebar__feedhead span {
+  display: flex;
+  align-items: center;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.sidebar__feedpause {
+  border: none;
+  background: none;
+  padding: 2px;
+  display: grid;
+  place-items: center;
+  color: var(--muted);
+}
+.sidebar__feedpause:hover { color: var(--accent); }
+/* The live feed's own dock: pinned between the scrolling nav and the fixed
+   version footer instead of living at the end of the nav scroll, so it's
+   always in view. Expanded by default; collapsing (see Sidebar.tsx) leaves
+   just the header strip and hands the space back to the nav. */
+.sidebar__live {
+  flex: none;
+  border-top: 1px solid var(--hairline);
+  padding: 0 var(--sp-2) var(--sp-2);
+}
+
+.sidebar__foot {
+  padding: var(--sp-3) var(--sp-4);
+  border-top: 1px solid var(--hairline);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.sidebar__version { font-size: 11px; color: var(--muted); }
+
+/* ---------- bottom tab bar (mobile) ---------- */
+.tabbar {
+  position: fixed;
+  left: 0; right: 0; bottom: 0;
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 6px 8px calc(6px + var(--safe-bottom));
+  background: color-mix(in srgb, var(--surface) 92%, transparent);
+  backdrop-filter: blur(10px);
+  border-top: 1px solid var(--hairline);
+}
+/* The brand mark doubles as the live-ticker on/off toggle on mobile — tap
+   the "E" to turn it back on after closing it, same idea as the ticker's
+   own close button but reachable even after the ticker itself is gone. */
+.tabbar__brandbtn {
+  border: none;
+  background: none;
+  flex: none;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  padding: 6px 4px;
+  font-size: 10.5px;
+  font-weight: 700;
+  color: var(--muted);
+}
+.tabbar__brand { border-radius: 7px; box-shadow: 0 4px 12px color-mix(in srgb, var(--accent) 30%, transparent); }
+.tabbar__brandbtn--off .tabbar__brand { opacity: 0.45; filter: grayscale(70%); box-shadow: none; }
+.tabbar__brandbtn--off { color: var(--muted); opacity: 0.6; }
+.tabbar__scroll { display: flex; flex: 1; overflow-x: auto; gap: 2px; }
+.tabbar__btn {
+  flex: 1;
+  min-width: 58px;
+  border: none;
+  background: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  padding: 6px 4px;
+  border-radius: var(--r-input);
+  font-size: 10.5px;
+  font-weight: 700;
+  color: var(--muted);
+  position: relative;
+}
+.tabbar__btn--active { color: var(--accent-text); }
+.tabbar__btn--editing { animation: jiggle 260ms ease-in-out infinite; }
+.tabbar__btn--dragging { z-index: 2; }
+@keyframes jiggle {
+  0%, 100% { transform: rotate(-1.4deg); }
+  50% { transform: rotate(1.4deg); }
+}
+.tabbar__iconwrap { position: relative; }
+.tabbar__unpin {
+  position: absolute;
+  top: -6px;
+  left: -6px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--alert);
+  color: #fff;
+  display: grid;
+  place-items: center;
+  z-index: 1;
+}
+/* A plain item count (e.g. "11 events"), not an alert — the softer accent
+   fill matches the desktop Sidebar's own .sidebar__badge for the same
+   number, rather than --alert red, which this app reserves for genuinely
+   urgent states (Cancelled, overdue) and would misread as "something's
+   wrong" here. */
+.navbadge {
+  position: absolute;
+  top: -6px;
+  right: -8px;
+  min-width: 15px;
+  height: 15px;
+  padding: 0 3px;
+  border-radius: var(--r-pill);
+  background: var(--accent);
+  color: #fff;
+  font-size: 9px;
+  font-weight: 800;
+  display: grid;
+  place-items: center;
+}
+.navbadge--inline { position: static; margin-left: auto; }
+.tabbar-editbar {
+  position: fixed;
+  top: 0; left: 0; right: 0;
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: calc(var(--sp-3) + var(--safe-top)) var(--sp-4) var(--sp-3);
+  background: var(--surface);
+  border-bottom: 1px solid var(--hairline);
+}
+.tabbar-editbar__label { font-weight: 700; font-size: 14px; }
+
+/* ---------- responsive chrome ----------
+   Desktop gets the sidebar, mobile gets the bottom tab bar — never both.
+   These MUST stay below the .sidebar and .tabbar base rules (see the note
+   near the top of this file). */
+@media (min-width: 900px) {
+  .tabbar { display: none; }
+}
+@media (max-width: 899px) {
+  .sidebar { display: none; }
+}
+
+/* ---------- buttons ---------- */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  padding: 13px 20px;
+  border: none;
+  border-radius: var(--r-pill);
+  font-size: 15px;
+  font-weight: 700;
+  transition: transform 160ms var(--ease), opacity 160ms var(--ease);
+}
+.btn:active { transform: scale(0.98); }
+.btn--auto { width: auto; }
+.btn--primary {
+  /* The app's one recurring two-hue gradient (pink into lavender), not a
+     flat fill: the same pairing the sidebar's active pill and the
+     calendar's "today" marker use. */
+  background: linear-gradient(90deg, var(--accent), var(--accent-2));
+  color: #fff;
+  box-shadow: 0 6px 16px color-mix(in srgb, var(--accent) 32%, transparent), var(--shadow-sm);
+}
+.btn--ghost { background: var(--surface-2); color: var(--ink); }
+.btn--danger { background: var(--alert); color: #fff; }
+.btn--stack { margin-bottom: 10px; }
+.btn--link { background: none; padding: 10px 6px; color: var(--accent-text); text-decoration: underline; }
+.btn[disabled] { opacity: 0.5; pointer-events: none; }
+
+/* ---------- chips ---------- */
+.chip-row { display: flex; flex-wrap: wrap; gap: 8px; }
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: 1px solid var(--hairline);
+  background: var(--surface);
+  color: var(--ink);
+  padding: 7px 14px;
+  border-radius: var(--r-pill);
+  font-size: 13px;
+  font-weight: 600;
+}
+.chip--on {
+  background: linear-gradient(90deg, var(--accent), var(--accent-2));
+  border-color: transparent;
+  color: #fff;
+}
+.chip--urgent { border-width: 1.5px; }
+
+/* ---------- segmented control ---------- */
+.segmented {
+  display: flex;
+  background: var(--surface-2);
+  border-radius: var(--r-pill);
+  padding: 3px;
+  gap: 2px;
+}
+.segmented__seg {
+  flex: 1;
+  border: none;
+  background: none;
+  padding: 8px 10px;
+  border-radius: var(--r-pill);
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--muted);
+}
+.segmented__seg--on { background: var(--surface); color: var(--accent-text); box-shadow: var(--shadow-sm); }
+
+/* ---------- checkbox ---------- */
+.check {
+  width: 24px;
+  height: 24px;
+  border-radius: 8px;
+  border: 2px solid var(--hairline);
+  background: var(--surface);
+  display: grid;
+  place-items: center;
+  flex: none;
+  color: #fff;
+}
+.check--on { background: var(--success); border-color: var(--success); }
+
+.toggle {
+  position: relative;
+  width: 40px;
+  height: 24px;
+  flex: none;
+  border-radius: var(--r-pill);
+  background: var(--surface-2);
+  border: 1px solid var(--hairline);
+}
+.toggle::after {
+  content: "";
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
+  transition: left 160ms var(--ease);
+}
+.toggle--on { background: linear-gradient(90deg, var(--accent), var(--accent-2)); border-color: transparent; }
+.toggle--on::after { left: 18px; }
+
+/* ---------- cards ---------- */
+.card {
+  position: relative;
+  background: var(--surface);
+  border: 1px solid var(--hairline);
+  border-radius: var(--r-card);
+  /* Flat and bordered now, not floated on a dual shadow — the hairline
+     border does the shape-defining work; --shadow is just a whisper of
+     lift, mainly there for genuine overlays (sheets/toasts/tour card). */
+  box-shadow: var(--shadow-sm);
+  padding: var(--sp-4);
+  overflow: hidden;
+}
+.card + .card { margin-top: var(--sp-3); }
+/* The rule above is meant for cards stacked vertically in normal document
+   flow. Inside a flex/grid ROW (stat tiles side by side), it does something
+   much worse than a wrong gap: with the default `align-items: stretch`, that
+   margin-top makes the row's own cross-size taller to fit it, and then the
+   FIRST tile (which has no preceding sibling, so no margin-top) stretches to
+   fill that extra height alone — it visibly grows relative to its row-mates
+   instead of just being mis-spaced. Confirmed live: "Total events" rendering
+   taller than the other 3 dashboard stat tiles. Reset it inside every
+   horizontal tile row so `gap` is the only spacing mechanism in play there.  */
+.stat-row > .card + .card,
+.grid-2 > .card + .card,
+.grid-3 > .card + .card { margin-top: 0; }
+
+/* The app's signature motif: a delicate fading rule with a small gold
+   diamond mark caught at its center, used everywhere a screen needs a soft
+   break rather than a hard rule. A section separating from its breakdown,
+   one part of a form from the next. This replaced a dashed "ticket stub"
+   perforation (two punched-out circles at the ends) left over from an
+   earlier, unrelated ticket/invitation identity. A torn-ticket edge reads
+   as "event admission," not "romance," so recoloring it was never going to
+   be enough; the shape itself had to change. The diamond mirrors the same
+   small gold accent on the app icon, so it reads as one deliberate signature
+   repeated in two places, not a one-off decoration. No literal hearts: keep
+   it to this geometric mark. */
+.love-divider {
+  position: relative;
+  height: 1px;
+  margin: var(--sp-5) 0;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    var(--hairline) 15%,
+    var(--hairline) 85%,
+    transparent
+  );
+}
+.love-divider::before {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 9px;
+  height: 9px;
+  margin: -4.5px 0 0 -4.5px;
+  border-radius: 2px;
+  background: var(--accent-2);
+  transform: rotate(45deg);
+}
+
+/* ---------- forms ---------- */
+.field { display: flex; flex-direction: column; gap: 6px; margin-bottom: var(--sp-4); }
+.field__label { font-size: 12.5px; font-weight: 700; color: var(--muted); }
+.input, .select, .textarea {
+  width: 100%;
+  border: 1px solid var(--hairline);
+  background: var(--surface);
+  border-radius: var(--r-input);
+  padding: 11px 13px;
+  font-size: 15px;
+  color: var(--ink);
+}
+.input:focus, .select:focus, .textarea:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+.textarea { resize: vertical; min-height: 72px; }
+.field-row { display: grid; grid-template-columns: 1fr 1fr; gap: var(--sp-3); }
+
+/* ---------- Settings screen: section rhythm (mockup: 36px above a section
+   title that follows content, 12px between title and its card) ---------- */
+.settings .section-title { margin-bottom: var(--sp-3); }
+.settings .card + .section-title,
+.settings .danger-card + .section-title,
+.settings .about-line + .section-title { margin-top: var(--sp-8); }
+
+/* ---------- Settings screen: row pattern (label+hint left, control right) ---------- */
+.srow { display: flex; align-items: center; gap: var(--sp-5); padding: var(--sp-4) 0; border-bottom: 1px solid var(--hairline); }
+.srow:first-child { padding-top: 0; }
+.srow:last-child { border-bottom: none; padding-bottom: 0; }
+.srow__info { flex: 1; min-width: 0; }
+.srow__label { font-weight: 700; font-size: 14.5px; }
+.srow__hint { font-size: 13px; color: var(--muted); margin-top: 3px; line-height: 1.45; }
+.srow__control { flex: none; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.srow__extra { padding-top: var(--sp-4); margin-top: var(--sp-1); border-top: 1px dashed var(--hairline); }
+@media (max-width: 480px) {
+  .srow { flex-direction: column; align-items: flex-start; }
+  .srow__control { width: 100%; }
+}
+
+.status-pill { display: inline-flex; align-items: center; font-size: 13px; font-weight: 700; padding: 7px 14px; border-radius: var(--r-pill); }
+.status-pill--ok { background: var(--success-soft); color: var(--success); }
+
+/* ---------- Lists & Labels: consolidated taxonomy editors ---------- */
+.taxblock { padding: var(--sp-4) 0; border-bottom: 1px solid var(--hairline); }
+.taxblock:first-child { padding-top: 0; }
+.taxblock:last-child { border-bottom: none; padding-bottom: 0; }
+.taxhead { display: flex; align-items: baseline; gap: 10px; margin-bottom: var(--sp-2); flex-wrap: wrap; }
+.taxhead__label { font-weight: 700; font-size: 14.5px; }
+.taxhead__count { font-size: 12px; color: var(--muted); }
+.taxhead__hint { font-size: 12.5px; color: var(--muted); margin-left: auto; }
+
+/* ---------- About: shrunk to a single quiet line, no card ---------- */
+.about-line { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; font-size: 13px; color: var(--muted); padding: 0 var(--sp-1); }
+.about-line b { color: var(--ink); }
+.about-line__sep { color: var(--hairline); }
+.about-line button, .about-line a { background: none; border: none; padding: 0; font: inherit; font-size: 13px; color: var(--accent-text); cursor: pointer; text-decoration: underline; }
+
+/* ---------- Lists & Labels: chip editor (mockup-style) ---------- */
+/* Small circular remove button inside a chip. */
+.chip__x {
+  border: none;
+  background: var(--surface-2);
+  color: var(--muted);
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  margin-right: -6px;
+  cursor: pointer;
+  transition: background 120ms var(--ease), color 120ms var(--ease);
+}
+.chip__x:hover { background: var(--accent-soft); color: var(--accent-text); }
+/* Dashed "+ Add …" chip that opens the inline input below. */
+.chip--add {
+  background: none;
+  border: 1.5px dashed color-mix(in srgb, var(--accent-2) 45%, transparent);
+  color: var(--accent-text);
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 120ms var(--ease), border-color 120ms var(--ease);
+}
+.chip--add:hover { background: var(--accent-2-soft); border-color: var(--accent-2-soft); }
+/* The chip-sized inline input the add-chip turns into. */
+.chip-input {
+  font-size: 13px;
+  padding: 7px 14px;
+  border-radius: var(--r-pill);
+  border: 1.5px dashed var(--accent-2);
+  background: var(--surface);
+  color: var(--ink);
+  outline: none;
+  width: 180px;
+}
+
+/* ---------- Danger Zone: outlined card instead of the plain surface ---------- */
+.danger-card {
+  position: relative;
+  background: var(--surface);
+  border: 1.5px solid var(--alert-soft);
+  border-radius: var(--r-card);
+  box-shadow: var(--shadow);
+  padding: var(--sp-4);
+  overflow: hidden;
+}
+/* Inside the danger card the lock-gated button sits inline on the row's
+   right, mockup-style — outline while locked, solid red once both latches
+   open — instead of a full-width scary bar. The two latches still flank it. */
+.danger-card .lockgate { justify-content: flex-end; }
+.danger-card .lockgate__btn {
+  flex: none;
+  width: auto;
+  padding: 10px 18px;
+  font-size: 13.5px;
+  background: var(--surface);
+  color: var(--alert);
+  border: 1.5px solid color-mix(in srgb, var(--alert) 30%, transparent);
+  box-shadow: none;
+}
+.danger-card .lockgate__btn--unlocked {
+  background: var(--alert);
+  color: #fff;
+  border-color: var(--alert);
+}
+
+/* ---------- bottom sheet ---------- */
+.sheet-scrim {
+  position: fixed;
+  inset: 0;
+  background: var(--scrim);
+  z-index: 50;
+  animation: fade-in 200ms var(--ease);
+}
+.sheet {
+  position: fixed;
+  left: 0; right: 0; bottom: 0;
+  z-index: 51;
+  max-height: 88dvh;
+  overflow-y: auto;
+  background: var(--surface);
+  border-radius: 22px 22px 0 0;
+  padding: 14px var(--sp-4) calc(var(--sp-5) + var(--safe-bottom));
+  box-shadow: var(--shadow);
+  animation: sheet-in 280ms var(--ease);
+}
+@media (min-width: 640px) {
+  .sheet {
+    left: 50%; right: auto; bottom: auto; top: 50%;
+    transform: translate(-50%, -50%);
+    width: 100%; max-width: 480px;
+    border-radius: var(--r-card);
+    max-height: 84dvh;
+    /* sheet-in (mobile) animates `transform` itself (slide up from
+       translateY(24px) to none), which would clobber the -50%/-50%
+       centering transform above for the animation's whole duration — the
+       sheet opens off-center, then visibly snaps to center the instant the
+       animation ends and this cascaded transform takes back over. This
+       desktop-only keyframe bakes the centering INTO both animation
+       endpoints instead, so there's nothing to snap to. */
+    animation: sheet-in-desktop 280ms var(--ease);
+  }
+}
+@keyframes sheet-in-desktop {
+  from { transform: translate(-50%, -50%) translateY(12px); opacity: 0; }
+  to { transform: translate(-50%, -50%); opacity: 1; }
+}
+.sheet__grabber {
+  width: 40px; height: 4px; border-radius: 999px;
+  background: var(--hairline);
+  margin: 0 auto 14px;
+}
+@media (min-width: 640px) { .sheet__grabber { display: none; } }
+.sheet__title { font-size: 19px; }
+@keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes sheet-in { from { transform: translateY(24px); opacity: 0; } to { transform: none; opacity: 1; } }
+
+/* ---------- toast ---------- */
+.toaster {
+  position: fixed;
+  left: 0; right: 0;
+  bottom: calc(84px + var(--safe-bottom));
+  z-index: 60;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  pointer-events: none;
+  padding: 0 var(--sp-4);
+}
+@media (min-width: 900px) { .toaster { bottom: var(--sp-5); } }
+.toast {
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  background: var(--ink);
+  color: var(--surface);
+  padding: 12px 16px;
+  border-radius: var(--r-pill);
+  box-shadow: var(--shadow);
+  font-size: 13.5px;
+  font-weight: 600;
+  animation: toast-in 220ms var(--ease);
+}
+@keyframes toast-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+.toast__action { border: none; background: none; color: var(--accent-text); font-weight: 800; }
+
+/* ---------- empty state ---------- */
+.empty { text-align: center; padding: var(--sp-8) var(--sp-4); }
+.empty__title { font-family: var(--font-display); font-size: 18px; font-weight: 700; }
+.empty__sub { color: var(--muted); font-size: 13.5px; margin-top: 4px; }
+
+/* ---------- sync pill / banners ---------- */
+.syncpill {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  border: none;
+  background: var(--surface-2);
+  padding: 7px 13px;
+  border-radius: var(--r-pill);
+  font-size: 12px;
+  font-weight: 700;
+}
+.syncpill__dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
+.syncpill--ok .syncpill__dot { background: var(--success); }
+.syncpill--busy .syncpill__dot { background: var(--accent); }
+.syncpill--off .syncpill__dot { background: var(--warn); }
+
+.demobar, .reconnectbar, .updatebar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px var(--sp-4);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+.demobar { background: var(--accent-soft); color: var(--accent-text); }
+.reconnectbar { background: var(--warn); color: #fff; }
+.updatebar { background: var(--accent-2); color: #fff; justify-content: center; position: sticky; top: 0; z-index: 15; }
+.demobar__btn, .reconnectbar__btn, .updatebar__btn {
+  border: none;
+  border-radius: var(--r-pill);
+  padding: 6px 12px;
+  font-size: 12px;
+  font-weight: 800;
+  background: rgba(255,255,255,0.9);
+  color: var(--ink);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+}
+
+/* ---------- lock-gated button ---------- */
+.lockgate { display: flex; align-items: center; gap: 10px; }
+.lockgate__btn { flex: 1; opacity: 0.5; transition: opacity 0.2s var(--ease); }
+.lockgate__btn--unlocked { opacity: 1; animation: btnPop 0.35s var(--ease); }
+@keyframes btnPop {
+  0% { transform: scale(0.94); }
+  60% { transform: scale(1.05); }
+  100% { transform: scale(1); }
+}
+.lockgate__btn--shake { animation: shake 400ms; }
+@keyframes shake {
+  10%, 90% { transform: translateX(-2px); }
+  20%, 80% { transform: translateX(3px); }
+  30%, 50%, 70% { transform: translateX(-5px); }
+  40%, 60% { transform: translateX(5px); }
+}
+.lockgate__lockwrap { position: relative; flex: none; }
+.lockgate__lock {
+  width: 38px; height: 38px;
+  border-radius: 50%;
+  border: none;
+  display: grid; place-items: center;
+  color: #fff;
+  position: relative;
+  overflow: hidden;
+}
+.lockgate__lock::after {
+  content: "";
+  position: absolute; inset: 0;
+  background: radial-gradient(circle at 30% 25%, rgba(255,255,255,0.55), transparent 60%);
+}
+.lockgate__lock--flashred { background: #b3261e; }
+.lockgate__lock--flashblue { background: #1e3fb3; }
+.lockgate__lock--open { background: var(--success); }
+.lockgate__confetti {
+  position: absolute;
+  top: 50%; left: 50%;
+  width: 6px; height: 6px;
+  border-radius: 2px;
+  animation: confetti-burst 650ms ease-out forwards;
+}
+@keyframes confetti-burst {
+  from { transform: translate(-50%, -50%) rotate(0deg); opacity: 1; }
+  to { transform: translate(calc(-50% + var(--dx)), calc(-50% + var(--dy))) rotate(var(--rot)); opacity: 0; }
+}
+
+/* ---------- generic utility classes ---------- */
+.muted { color: var(--muted); }
+.spread { display: flex; align-items: center; justify-content: space-between; }
+.spread--gap8 { gap: 8px; }
+.fs-13 { font-size: 13px; }
+.mb-1 { margin-bottom: 4px; }
+.row-label-12 { font-size: 12px; }
+.dot-9 { width: 9px; height: 9px; border-radius: 50%; background: var(--accent); flex: none; display: inline-block; }
+.dot-9--accent { background: var(--accent); }
+.dot-9--accent2 { background: var(--accent-2); }
+.stat-row { display: flex; flex-wrap: wrap; gap: var(--sp-3); }
+.section-title {
+  font-family: var(--font-display);
+  font-size: 15px;
+  font-weight: 700;
+  margin-bottom: var(--sp-2);
+}
+
+/* ---------- Mobile "More" hub ---------- */
+.hub-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: var(--sp-2);
+  margin-bottom: var(--sp-4);
+}
+.hub-card {
+  background: var(--surface);
+  border: none;
+  border-radius: var(--r-card);
+  box-shadow: var(--shadow-sm);
+  padding: var(--sp-4) var(--sp-2);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  text-align: center;
+  cursor: pointer;
+  transition: transform 0.12s var(--ease);
+}
+.hub-card:active { transform: scale(0.95); }
+.hub-card__ico {
+  width: 46px;
+  height: 46px;
+  border-radius: 14px;
+  display: grid;
+  place-items: center;
+  color: #fff;
+}
+.hub-card__label { font-size: 12px; font-weight: 600; }
+.page-title { font-size: 26px; margin-bottom: var(--sp-1); }
+.page-sub { color: var(--muted); font-size: 13.5px; margin-bottom: var(--sp-5); }
+.grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: var(--sp-3); }
+.grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--sp-3); }
+/* Mobile-first: a plain stacked column with the SAME gap the rest of a
+   screen's sections use, so there's no seam between "before grid-dash" and
+   "inside it". Widens into an actual multi-column grid at desktop — same
+   gap value either way, only the layout direction changes. */
+.grid-dash { display: flex; flex-direction: column; gap: var(--sp-4); }
+/* Flex/grid `gap` and the `.card + .card` sibling margin are two independent
+   spacing mechanisms that would otherwise stack (16px gap + 12px margin =
+   28px) — zero out the margin here since gap already owns the spacing. */
+.grid-dash > .card + .card { margin-top: 0; }
+@media (min-width: 900px) { .grid-dash { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: var(--sp-4); } }
+
+/* ---------- hero (Dashboard's big intro card) ----------
+   Title, subtitle, tour button and the stat row all living inside one big
+   soft card instead of sitting bare on the page background. This is the
+   one component the reference mockup introduced that didn't already exist
+   here. Decorative floating shapes are plain soft dots/circles, not
+   hearts: keep it that way (owner call, 2026-07-24). */
+.hero {
+  position: relative;
+  overflow: hidden;
+  border-radius: var(--r-card);
+  margin-bottom: var(--sp-4);
+  background: linear-gradient(120deg, var(--accent-soft), var(--surface) 70%, var(--accent-2-soft));
+  border: 1px solid var(--hairline);
+  box-shadow: var(--shadow-sm);
+}
+.hero-art { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+.hero-art span {
+  position: absolute;
+  width: var(--s, 10px);
+  height: var(--s, 10px);
+  border-radius: 50%;
+  background: var(--c, var(--accent));
+  opacity: 0.4;
+  animation: hero-floaty 6s ease-in-out infinite;
+}
+@keyframes hero-floaty {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-10px); }
+}
+@media (prefers-reduced-motion: reduce) { .hero-art span { animation: none; } }
+.hero-body { position: relative; padding: var(--sp-6) var(--sp-6) var(--sp-5); }
+.hero-top { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--sp-4); flex-wrap: wrap; }
+.hero-top .page-title { margin-bottom: 0; }
+.hero-top .page-sub { margin: 7px 0 0; }
+/* Inside the hero, stats live as one unified strip with internal dividers
+   instead of separate floating cards: nesting 4 shadowed cards inside an
+   already-shadowed hero card would double up the "floating" effect. */
+.hero .stat-row {
+  margin-top: var(--sp-5);
+  flex-wrap: wrap;
+  gap: 0;
+  background: color-mix(in srgb, var(--surface) 70%, transparent);
+  border: 1px solid var(--hairline);
+  border-radius: var(--r-input);
+  overflow: hidden;
+}
+.hero .stat-row > .stat {
+  flex: 1 1 150px;
+  min-width: 150px;
+  padding: 15px 20px;
+  border-left: 1px solid var(--hairline);
+}
+.hero .stat-row > .stat:first-child { border-left: none; }
+.stat .k { font-size: 12.5px; font-weight: 600; color: var(--muted); }
+.stat .v {
+  font-family: var(--font-display);
+  font-size: 26px;
+  font-weight: 700;
+  margin-top: 4px;
+  font-variant-numeric: tabular-nums;
+}
+.tour-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--accent-text);
+  background: var(--surface);
+  border: 1px solid var(--accent-soft);
+  padding: 9px 16px;
+  border-radius: var(--r-pill);
+}
+
+/* ---------- charts (CSS/JS only, no SVG, no library) ---------- */
+.chart-donut { display: flex; align-items: center; gap: var(--sp-4); flex-wrap: wrap; }
+.chart-donut__ring { border-radius: 50%; position: relative; flex: none; }
+.chart-donut__hole {
+  position: absolute;
+  border-radius: 50%;
+  background: var(--surface);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+}
+.chart-donut__legend { display: flex; flex-direction: column; gap: 6px; flex: 1; min-width: 140px; }
+.chart-donut__slice-label { display: inline-flex; align-items: center; gap: 8px; font-weight: 600; }
+.chart-donut__swatch { width: 10px; height: 10px; border-radius: 3px; flex: none; }
+
+.chart-statusbar__track { display: flex; height: 12px; border-radius: 999px; overflow: hidden; background: var(--surface-2); }
+.chart-statusbar__legend { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 10px; }
+.chart-legend-item { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--muted); }
+.txt-strong { color: var(--ink); font-weight: 700; }
+
+.chart-bars { display: flex; flex-direction: column; gap: var(--sp-3); }
+.pbar { height: 10px; border-radius: 999px; background: var(--surface-2); overflow: hidden; }
+.pbar__fill { height: 100%; border-radius: 999px; transition: width 500ms var(--ease); }
+.pbar__fill--budget { background: var(--muted); opacity: 0.5; }
+.pbar__fill--actual { background: var(--accent); }
+/* An event over its budget needs to be instantly obvious, not something
+   you notice only by comparing two bar lengths yourself. */
+.pbar__fill--over { background: linear-gradient(90deg, var(--alert), color-mix(in srgb, var(--alert), black 15%)); }
+
+.chart-groupedbars { display: flex; flex-direction: column; gap: var(--sp-3); }
+.chart-groupedbars__legend { display: flex; gap: 14px; margin-bottom: 2px; }
+.chart-groupedbars__label { font-size: 12.5px; font-weight: 700; margin-bottom: 4px; }
+
+.chart-columns { display: flex; align-items: flex-end; gap: 6px; }
+.chart-column { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; height: 100%; gap: 6px; }
+.chart-column__bar { width: 100%; max-width: 26px; border-radius: 6px 6px 3px 3px; position: relative; }
+.chart-column__value { position: absolute; top: -18px; left: 50%; transform: translateX(-50%); font-size: 10px; font-weight: 800; color: var(--ink); white-space: nowrap; }
+.chart-column__label { font-size: 10.5px; }
+.chart-stackedcolumns__legend { display: flex; gap: 14px; margin-bottom: 8px; }
+.chart-stackedcolumns__bar { width: 100%; max-width: 26px; border-radius: 6px 6px 3px 3px; overflow: hidden; display: flex; flex-direction: column-reverse; }
+.chart-stackedcolumns__seg { width: 100%; }
+
+/* ---------- calendar ---------- */
+.month-card { overflow: hidden; backdrop-filter: none; }
+/* The grid is 7 real columns plus text-bearing event bars. Squeezing that
+   onto a 390px phone would make every bar illegible. Scroll it horizontally
+   instead of shrinking it; the weekday header and week rows share one
+   scroll container (.month-card__inner) so they always stay aligned. */
+.month-card__scroll { overflow-x: auto; }
+.month-card__inner { min-width: 630px; }
+/* A first glance at a 390px phone only shows Sun/Mon/Tue before the card
+   edge — with nothing else on screen, that reads as "cut off", not
+   "scroll for more". A soft right-edge fade plus the same chevron glyph
+   the month-nav buttons already use (rendered by CalendarScreen, sibling
+   to .month-card__scroll so it stays put while the grid underneath
+   scrolls) makes the affordance evident. Below .card's own overflow:hidden
+   so it never pokes past the card's rounded corner; pointer-events: none
+   so it never steals a tap from a day cell underneath. Gated on the same
+   900px mobile/desktop split every other responsive rule in this file
+   uses — the two-column .cal-layout rail leaves plenty of room above that
+   for the real 630px width to fit without scrolling. */
+.month-card__hint {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: 34px;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  padding-right: 5px;
+  background: linear-gradient(to right, transparent, var(--surface) 90%);
+  color: var(--muted);
+  pointer-events: none;
+}
+@media (min-width: 900px) { .month-card__hint { display: none; } }
+/* The floating mobile live ticker (see .liveticker up top) is fixed to a
+   viewport corner and floats over whatever's underneath by design — fine
+   over a spacious list row, but the month grid's compact day numbers have
+   no room to spare: its rotating lines land squarely on top of a week's
+   dates and both become unreadable (confirmed live: the last 1-2 weeks of
+   a month sit right in its footprint on a phone-height screen). :has() is
+   the only way to scope this to just the calendar screen without editing
+   App.tsx/LiveTicker.tsx — .month-card only ever exists in the DOM while
+   CalendarScreen is mounted. Desktop is untouched; .liveticker is already
+   display:none there. */
+.app:has(.month-card) .liveticker { display: none; }
+/* Bordered-table treatment (owner mockup, light editorial): a weekday-
+   header grid and a day-cell grid, both real 7-col CSS grids (not one
+   combined grid like before) sharing one outer box border, so the last
+   column/row can cleanly drop its own divider via :nth-child instead of
+   guessing which child is visually last — same technique the Dashboard's
+   own month calendar uses (see "dashv2-cal" below). The header-row divider
+   and outer border are ink-strength; day-cell dividers are hairline — the
+   same two-tier weight the mockup itself uses (#1C1A16 vs #EFE8DA). */
+.calgrid { border: 1px solid var(--ink); }
+.calgrid__head,
+.calgrid__body { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); }
+.calgrid__head { border-bottom: 1px solid var(--ink); }
+.calgrid__weekday {
+  padding: var(--sp-2);
+  text-align: center;
+  font-size: 10.5px;
+  font-weight: 800;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+  border-right: 1px solid var(--hairline);
+}
+.calgrid__head > *:last-child { border-right: none; }
+.calgrid__weekday--wknd { color: var(--accent-text); }
+
+/* Bars are absolutely positioned OVER the week grid (left/width computed
+   from startCol/span as percentages, top from a fixed per-lane offset in
+   CalendarScreen.tsx), not grid-row-placed children. A grid-row approach
+   here previously produced week rows of visibly inconsistent height (an
+   empty week and a 3-lane-busy week auto-sized completely differently,
+   since a row with no single-row content borrows leftover space from the
+   day cell's spanning min-height unpredictably). Fixed pixel/percentage
+   math sidesteps that entirely: every week is the same height regardless
+   of how many bars it holds, matching the reference mockup exactly. */
+.calweek { position: relative; display: grid; grid-template-columns: repeat(7, 1fr); height: 130px; border-bottom: 1px solid var(--hairline); }
+.calweek:last-child { border-bottom: none; }
+/* A <button> now (clicking an empty day opens Add Task pre-filled with that
+   date), so it needs the usual native-button resets on top of its own look.
+   Content flows top-to-bottom in normal flow (day number, then either the
+   TODAY label or the priority/appointment/entry dots, then the wedding-day
+   marker) instead of the old absolutely-positioned badge/dot stack — a
+   flex column with a small gap does the same job with far less CSS. */
+.calcell {
+  width: 100%;
+  min-height: 64px;
+  margin: 0;
+  border: none;
+  border-right: 1px solid var(--hairline);
+  border-bottom: 1px solid var(--hairline);
+  border-radius: 0;
+  background: none;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+  padding: var(--sp-2);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 5px;
+}
+.calgrid__body > .calcell:nth-child(7n) { border-right: none; }
+.calgrid__body > .calcell:nth-last-child(-n+7) { border-bottom: none; }
+.calcell:hover { background: var(--accent-soft); }
+.calcell--wknd { background: color-mix(in srgb, var(--accent-soft) 45%, transparent); }
+.calcell--wknd:hover { background: color-mix(in srgb, var(--accent-soft) 70%, transparent); }
+.calcell--today:hover { filter: brightness(0.97); }
+.calcell--out { opacity: 0.42; }
+.calcell__num {
+  font-family: var(--font-display);
+  font-size: 13px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+/* Today fills solid — var(--ink) here in light, swapped to var(--accent-2)
+   in dark below — so its own text/icon content switches to var(--surface)
+   for contrast, same pairing the Dashboard's own month calendar uses. */
+.calcell--today { background: var(--ink); }
+.calcell--today .calcell__num { color: var(--surface); font-weight: 700; }
+.calcell--today__label {
+  font-size: 8.5px;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--surface);
+}
+.calcell__dots { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+.calcell__dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  flex: none;
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--ink) 35%, transparent);
+}
+.calcell--today .calcell__dot { box-shadow: 0 0 0 1px color-mix(in srgb, var(--surface) 55%, transparent); }
+.calcell__wedding { display: inline-flex; color: var(--accent); }
+.calcell--today .calcell__wedding { color: var(--surface); }
+/* A day landed on via a link elsewhere (the Dashboard mini calendar, an
+   event's dates) gets a brief pulse so it's obvious which day the click
+   actually meant, not just "the calendar opened somewhere". */
+.calcell--flash { animation: calcell-flash 1600ms var(--ease); }
+@keyframes calcell-flash {
+  0%, 100% { box-shadow: none; }
+  15%, 55% { box-shadow: 0 0 0 2.5px var(--accent) inset; background: var(--accent-soft); }
+}
+.calbar {
+  position: absolute;
+  height: 22px;
+  border-radius: 8px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 9px;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--ink);
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  cursor: pointer;
+  box-shadow: 0 2px 6px rgba(74, 58, 74, 0.07);
+}
+.calbar__dot { width: 6px; height: 6px; border-radius: 50%; flex: none; }
+.caloverflow { position: absolute; font-size: 10px; font-weight: 800; color: var(--muted); left: 9px; }
+
+/* Quick filters + legend, unified into one compact wrapping line instead
+   of three separate stacked blocks. */
+.legend-line { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; margin: 8px 0 var(--sp-4); font-size: 12.5px; color: var(--muted); }
+.legend-line__hint { color: var(--muted); }
+/* Owner mockup puts the hint sentence and the priority/dot legend on ONE
+   row (justify-content: space-between) instead of stacking them — .legend-
+   line itself is untouched here, this just wraps it together with the hint
+   paragraph for that shared-row layout. */
+.cal-legend-row { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3) var(--sp-5); flex-wrap: wrap; margin: 8px 0 var(--sp-4); }
+.cal-legend-row .legend-line { margin: 0; }
+
+/* ---------- Calendar agenda rail ---------- */
+.cal-layout { display: grid; grid-template-columns: 1fr 272px; gap: var(--sp-4); align-items: start; }
+@media (max-width: 980px) { .cal-layout { grid-template-columns: 1fr; } }
+.rail { display: flex; flex-direction: column; gap: var(--sp-4); }
+.month-stats { display: flex; border: 1px solid var(--hairline); border-radius: var(--r-input); overflow: hidden; }
+.mstat { flex: 1; padding: 10px 8px; text-align: center; }
+.mstat + .mstat { border-left: 1px solid var(--hairline); }
+.mstat__v { font-family: var(--font-display); font-size: 22px; font-weight: 600; }
+.mstat__k { font-size: 11px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); margin-top: 1px; }
+.agenda__row { display: flex; align-items: center; gap: 11px; padding: 10.5px 0; border-bottom: 1px solid var(--hairline); }
+.agenda__row:last-child { border-bottom: none; padding-bottom: 2px; }
+.agenda__row--past { opacity: 0.55; }
+.agenda__nowdot {
+  width: 8px;
+  height: 8px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--accent);
+  animation: now-pulse 2s infinite;
+}
+@media (prefers-reduced-motion: reduce) { .agenda__nowdot { animation: none; } }
+.caloverflow { font-size: 10px; font-weight: 800; color: var(--muted); padding-left: 4px; }
+
+/* ---------- Calendar: Extra Entries (bordered 2-col cards) ----------
+   A calendar-only replacement for the shared .expense-list/.task row
+   pattern (that pattern is reused by ~25 other screens, so it's left
+   alone) — each entry is its own bordered card instead of a stacked row. */
+.calentry-grid { display: grid; grid-template-columns: 1fr 1fr; gap: var(--sp-3); margin-bottom: var(--sp-3); }
+@media (max-width: 899px) { .calentry-grid { grid-template-columns: 1fr; } }
+.calentry-card { display: flex; align-items: center; gap: var(--sp-3); border: 1px solid var(--hairline); border-radius: var(--r-card); padding: 12px 14px; }
+.calentry-card__body { flex: 1; min-width: 0; }
+.calentry-card__title { display: block; font-size: 14px; font-weight: 600; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.calentry-card__date { display: block; font-size: 12px; color: var(--muted); margin-top: 2px; }
+/* Plain underlined text link, same look as the Dashboard's own .dashv2-link
+   (that class is scoped under .app--dashboard so it can't be reused as-is
+   here — this matches its properties one-for-one under a calendar-local
+   name instead). */
+.calentry-remove {
+  flex: none;
+  border: none;
+  background: none;
+  padding: 0;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--accent-text);
+  border-bottom: 1px solid var(--accent-2);
+  cursor: pointer;
+}
+
+/* ---------- Calendar: add-entry row ----------
+   .field/.field__label/.input are shared app-wide, so they stay untouched;
+   this only adds a calendar-local title/date/button 3-up layout (the
+   shared .field-row is a fixed 2-column grid, used by ~20 sheets) and the
+   mockup's small tracked-uppercase field labels, scoped to this row only. */
+.caladd-row { display: grid; grid-template-columns: 2fr 1fr auto; gap: var(--sp-3); align-items: end; }
+@media (max-width: 480px) { .caladd-row { grid-template-columns: 1fr; } }
+.caladd-row .field__label { text-transform: uppercase; letter-spacing: 0.08em; font-size: 11px; }
+
+/* ---- calendar: dark/art-deco structural differences ----
+   Same convention as the Dashboard's own month calendar (search
+   "dashv2-cal" above): the outer box border and the vertical column rules
+   go transparent, horizontal week dividers survive, and the TODAY fill
+   swaps from a solid ink block to a solid antique-gold one. */
+:root[data-theme="dark"] .calgrid { border-color: transparent; }
+:root[data-theme="dark"] .calgrid__head { border-bottom-color: var(--accent-2); }
+:root[data-theme="dark"] .calgrid__weekday,
+:root[data-theme="dark"] .calgrid__body > .calcell { border-right-color: transparent; }
+:root[data-theme="dark"] .calcell--today { background: var(--accent-2); }
+@media (prefers-color-scheme: dark) {
+  :root[data-theme="auto"] .calgrid { border-color: transparent; }
+  :root[data-theme="auto"] .calgrid__head { border-bottom-color: var(--accent-2); }
+  :root[data-theme="auto"] .calgrid__weekday,
+  :root[data-theme="auto"] .calgrid__body > .calcell { border-right-color: transparent; }
+  :root[data-theme="auto"] .calcell--today { background: var(--accent-2); }
+}
+
+/* ---------- priority / status swatches used across list rows ---------- */
+.dotchip { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 700; }
+.dotchip__dot { width: 8px; height: 8px; border-radius: 50%; flex: none; }
+
+/* ---------- upcoming lists (Dashboard's "Upcoming events"/"Upcoming tasks") ----------
+   Matches the reference mockup's row treatment: a small month/day date chip
+   (or a priority ring, for tasks) at the left, title + subtitle in the
+   middle, a status pill or due label at the right. */
+.list__row {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  width: 100%;
+  border: none;
+  background: none;
+  padding: 10px 2px;
+  text-align: left;
+  border-bottom: 1px solid var(--hairline);
+}
+.list__row:last-child { border-bottom: none; padding-bottom: 2px; }
+.datechip {
+  width: 43px;
+  flex: none;
+  text-align: center;
+  border-radius: 11px;
+  padding: 5px 0 6px;
+  background: var(--surface-2);
+  border: 1px solid var(--hairline);
+}
+.datechip__m {
+  font-size: 9px;
+  font-weight: 750;
+  letter-spacing: 0.1em;
+  color: var(--accent-text);
+  text-transform: uppercase;
+}
+.datechip__d { font-family: var(--font-display); font-size: 17px; line-height: 1.15; font-weight: 600; }
+.list__body { flex: 1; min-width: 0; }
+/* Both are <span>s in the JSX (for semantic weight, not layout), so without
+   an explicit display:block they flow as one inline run instead of
+   stacking title-over-subtitle — confirmed live: text jammed together and
+   wrapping mid-word ("Symphoria NightJul" / "28 – Jul 29"). */
+.list__title {
+  display: block;
+  font-size: 14.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.list__sub { display: block; font-size: 12.5px; color: var(--muted); margin-top: 1px; }
+.duelabel { font-size: 12.5px; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; flex: none; }
+.duelabel--hot { color: var(--accent-text); font-weight: 650; }
+.pill { font-size: 12px; font-weight: 650; padding: 4.5px 12px; border-radius: var(--r-pill); white-space: nowrap; flex: none; }
+.ring {
+  width: 21px;
+  height: 21px;
+  border-radius: 50%;
+  flex: none;
+  border: 1.9px solid var(--hairline);
+  background: none;
+}
+
+/* ---------- Events page ---------- */
+.icon-btn {
+  width: 32px;
+  height: 32px;
+  flex: none;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: var(--surface);
+  border: 1px solid var(--hairline);
+  color: var(--muted);
+}
+.icon-btn:hover { color: var(--accent); border-color: var(--accent-soft); background: var(--accent-soft); }
+
+.searchbar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background: var(--surface-2);
+  border: 1px solid var(--hairline);
+  border-radius: var(--r-pill);
+  padding: 10px 16px;
+  color: var(--muted);
+}
+.searchbar__input {
+  border: none;
+  outline: none;
+  background: transparent;
+  font: inherit;
+  font-size: 14.5px;
+  color: var(--ink);
+  width: 100%;
+}
+.searchbar__input::placeholder { color: var(--muted); }
+/* .searchbar__input itself sets outline:none (native look), so the focus
+   ring goes on the visible pill it lives in instead — otherwise tabbing
+   into a search field shows no focus indicator at all. */
+.searchbar:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+.filter-row { display: flex; align-items: baseline; gap: 14px; margin-top: 14px; flex-wrap: wrap; }
+.filter-lbl {
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+  min-width: 64px;
+  flex: none;
+}
+.more-filters-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 650;
+  color: var(--accent-2);
+  background: var(--accent-2-soft);
+  border: none;
+  border-radius: var(--r-pill);
+  padding: 6px 14px;
+  margin-left: auto;
+}
+
+/* A pulsing callout for whatever event's date range includes today, so
+   "something is happening right now" doesn't require scanning every card. */
+.now {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  background: linear-gradient(100deg, var(--accent-soft), var(--accent-2-soft) 65%, var(--surface-2));
+  border: 1px solid var(--hairline);
+  border-radius: var(--r-card);
+  box-shadow: var(--shadow-sm);
+  padding: 15px 22px;
+  margin-bottom: var(--sp-5);
+}
+.now__pulse {
+  width: 10px;
+  height: 10px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--accent);
+  animation: now-pulse 2s infinite;
+}
+@keyframes now-pulse {
+  0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 45%, transparent); }
+  70% { box-shadow: 0 0 0 9px color-mix(in srgb, var(--accent) 0%, transparent); }
+  100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 0%, transparent); }
+}
+@media (prefers-reduced-motion: reduce) { .now__pulse { animation: none; } }
+.now__txt { font-size: 14px; color: var(--muted); }
+.now__txt b { font-family: var(--font-display); font-size: 16.5px; color: var(--ink); font-weight: 600; margin-right: 6px; }
+.now__go {
+  margin-left: auto;
+  flex: none;
+  font-size: 13px;
+  font-weight: 650;
+  color: var(--accent-text);
+  background: none;
+  border: none;
+}
+
+/* Fluid column count instead of a hardcoded 2 — a wide page should seat
+   3-4 cards per row, not stretch 2 cards into being absurdly wide with a
+   ton of empty padding inside each one. auto-fill (not auto-fit) so a
+   short, filtered result list still lines up left instead of each
+   remaining card stretching to fill the row on its own. */
+.events-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: var(--sp-4); }
+@media (max-width: 720px) { .events-grid { grid-template-columns: 1fr; } }
+
+/* Each event is a little invitation: a category-colored ribbon across the
+   top, a date chip, then title/meta/owner. `.evcard__body` carries the
+   click-through to the event's detail page; the action buttons stop
+   their own click from bubbling into that. */
+.evcard {
+  background: var(--surface);
+  border: 1px solid var(--hairline);
+  border-radius: var(--r-card);
+  box-shadow: var(--shadow-sm);
+  overflow: hidden;
+}
+.evcard__ribbon { height: 9px; }
+.evcard__body { padding: var(--sp-4) var(--sp-5) 17px; cursor: pointer; }
+.evcard__top { display: flex; align-items: flex-start; gap: 12px; }
+.evcard__titlewrap { flex: 1; min-width: 0; }
+.evcard__title {
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: 19px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.evcard__cat { display: inline-flex; align-items: center; gap: 6px; font-size: 11.5px; font-weight: 650; color: var(--muted); margin-top: 6px; }
+.evcard__catdot { width: 7px; height: 7px; border-radius: 50%; flex: none; }
+.evcard__actions { display: flex; gap: 7px; flex: none; }
+.evcard__meta { display: flex; align-items: center; gap: 9px; margin-top: 13px; flex-wrap: wrap; }
+.evcard__foot {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 14px;
+  padding-top: 13px;
+  border-top: 1px solid var(--hairline);
+}
+.evcard__price { margin-left: auto; font-family: var(--font-display); font-size: 18px; font-weight: 600; font-variant-numeric: tabular-nums; }
+
+/* ---------- Tasks page ---------- */
+.triage { display: flex; gap: 10px; margin-bottom: var(--sp-4); flex-wrap: wrap; }
+.tri {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 650;
+  border-radius: var(--r-pill);
+  padding: 8px 15px;
+  border: 1px solid var(--hairline);
+  background: var(--surface);
+}
+.tri__dot { width: 8px; height: 8px; border-radius: 50%; flex: none; }
+.tri--hot { color: var(--alert); background: var(--alert-soft); border-color: transparent; }
+.tri--hot .tri__dot { background: var(--alert); }
+.tri--soon { color: var(--warn); background: var(--warn-soft); border-color: transparent; }
+.tri--soon .tri__dot { background: var(--warn); }
+.tri--all .tri__dot { background: var(--muted); }
+
+.taskgroup { margin-bottom: var(--sp-5); }
+.taskgroup__head { display: flex; align-items: center; gap: 10px; margin: 0 4px 9px; }
+.taskgroup__head h2 { font-family: var(--font-display); font-weight: 600; font-size: 18px; }
+.taskgroup__count {
+  font-size: 12px;
+  font-weight: 650;
+  color: var(--muted);
+  background: var(--surface);
+  border: 1px solid var(--hairline);
+  border-radius: var(--r-pill);
+  padding: 2px 10px;
+}
+.taskgroup__head--hot h2 { color: var(--alert); }
+.taskgroup__head--hot .taskgroup__count { color: var(--alert); background: var(--alert-soft); border-color: transparent; }
+/* No overflow:hidden here on purpose: .task__assignee/.taskdue are
+   flex: none (never shrink), so on a card that ends up narrower than a
+   row's full content width, something has to give. With overflow:hidden
+   that "something" was the assignee name getting silently clipped off the
+   edge (confirmed live: avatar visible, name invisible) instead of
+   visibly wrapping. .task's own flex-wrap below is the real fix (let
+   the row wrap instead of overflow), this is just not compounding it. */
+.taskgroup__card { background: var(--surface); border: 1px solid var(--hairline); border-radius: var(--r-card); box-shadow: var(--shadow-sm); padding: 4px 20px; }
+.taskgroup__card--hot { border-left: 4px solid var(--alert); border-radius: 18px var(--r-card) var(--r-card) 18px; }
+
+.task {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  width: 100%;
+  border: none;
+  background: none;
+  text-align: left;
+  padding: 13px 0;
+  border-bottom: 1px solid var(--hairline);
+}
+.task:last-child { border-bottom: none; }
+/* Both Tasks' triage groups (.taskgroup__card) and Guests' per-table/
+   unseated rows (.tablegroup__rows) are built from this same .task row —
+   below this width they're a single stacked list (the reference-mockup
+   look); at this width and up there's room for real columns, so they
+   become a fluid grid of compact row-cards instead of one every-row-
+   spans-the-full-width list with a big dead gap between the left content
+   and the right-pinned assignee/due-date/status. .taskgroup__card--hot
+   (Tasks' "Needs attention" group) is deliberately excluded — its whole-
+   card left accent bar is a single-column urgency treatment that a
+   multi-column reflow would break up. */
+@media (min-width: 1100px) {
+  .taskgroup__card:not(.taskgroup__card--hot),
+  .tablegroup__rows,
+  .expense-list {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(460px, 1fr));
+    gap: 10px 24px;
+  }
+  .taskgroup__card:not(.taskgroup__card--hot) { background: none; border: none; box-shadow: none; padding: 0; }
+  /* No box around each row — a full border-on-every-side made each item read
+     as its own disconnected little card, which looked worse than the plain
+     list it replaced (confirmed against a direct side-by-side: boxed rows =
+     "bad", plain rows with just a divider = "good"). A bottom-only divider,
+     the same hairline already used below this breakpoint, keeps every cell
+     reading as one continuous list that merely happens to flow into columns
+     — no fill color and no enclosing box, just the layout changes. */
+  .taskgroup__card:not(.taskgroup__card--hot) .task,
+  .tablegroup__rows .task,
+  .expense-list .task {
+    border: none;
+    border-bottom: 1px solid var(--hairline);
+    border-radius: 0;
+    padding: 12px 16px;
+  }
+}
+.task__body { flex: 1; min-width: 0; }
+.task__title { font-size: 15px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.task__meta { display: flex; align-items: center; gap: 10px; margin-top: 4px; flex-wrap: wrap; }
+.task__assignee { display: flex; align-items: center; gap: 8px; flex: none; min-width: 150px; }
+.task__assignee span { font-size: 12.5px; color: var(--ink); white-space: nowrap; }
+@media (max-width: 900px) { .task__assignee { display: none; } }
+.taskdue {
+  flex: none;
+  font-size: 12.5px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  border-radius: var(--r-pill);
+  padding: 5px 12px;
+  white-space: nowrap;
+  text-align: center;
+}
+.taskdue--overdue { color: #fff; background: linear-gradient(90deg, var(--alert), color-mix(in srgb, var(--alert), black 15%)); }
+.taskdue--tomorrow { color: var(--warn); background: var(--warn-soft); }
+.taskdue--soon { color: var(--accent-2); background: var(--accent-2-soft); }
+.taskdue--later { color: var(--muted); background: var(--surface-2); }
+
+/* ---------- Seating Chart ---------- */
+/* Same horizontal-scroll-with-a-wider-inner-canvas trick the month calendar
+   uses (.month-card__scroll/.month-card__inner): the canvas itself gets a
+   real min-width instead of being squeezed to the viewport, so tables keep
+   room to breathe on a phone and you scroll to see the rest. */
+.seatcanvas__scroll { overflow-x: auto; border-radius: var(--r-card); }
+.seatcanvas {
+  position: relative;
+  min-width: 720px;
+  min-height: 560px;
+  border-radius: var(--r-card);
+  border: 1px dashed var(--hairline);
+  background:
+    radial-gradient(circle, var(--hairline) 1px, transparent 1px) 0 0 / 22px 22px,
+    var(--surface);
+  overflow: auto;
+}
+.seatroom {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: grab;
+  user-select: none;
+}
+/* A round or square table's box is a plain square (a circle needs equal
+   width/height, and square is just that box with soft corners instead); a
+   rectangle table's box is genuinely wider than tall, like a real banquet
+   table — seatPositions' xPct/yPct are plain percentages of this box so they
+   place correctly either way with no math changes, but
+   SQUARE_FIXED_INSET_PCT/RECT_FIXED_INSET_PCT in lib/seating.ts assume the
+   shape insets below, so keep them in sync if either changes. */
+.seatroom--round, .seatroom--square { width: 132px; height: 132px; }
+.seatroom--rectangle { width: 176px; height: 116px; }
+.seatroom--dragging { cursor: grabbing; z-index: 5; filter: drop-shadow(var(--shadow)); }
+.seatroom__shape {
+  position: absolute;
+  background: var(--surface-2);
+  border: 1.5px solid var(--hairline);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 4px;
+  gap: 2px;
+  /* Scoped to just the draggable table itself, not the whole .seatcanvas —
+     this is what lets startDrag()'s pointermove logic reposition a table
+     without the browser ALSO trying to pan/scroll mid-drag. Putting this on
+     the whole canvas instead (the previous bug) blocked the browser's own
+     touch-scroll everywhere on the canvas, including empty space between
+     tables, so a phone's "swipe to see the rest of the floor plan" gesture
+     never reached .seatcanvas__scroll's overflow-x: auto at all. */
+  touch-action: none;
+}
+.seatroom__shape--round { inset: 26px; border-radius: 50%; }
+.seatroom__shape--square { inset: 26px; border-radius: 14px; }
+.seatroom__shape--rectangle { top: 16px; bottom: 16px; left: 25px; right: 25px; border-radius: 14px; }
+.seatroom__name { font-size: 11.5px; font-weight: 800; line-height: 1.2; }
+.seatroom__count { font-size: 10px; color: var(--muted); font-weight: 600; }
+.seat {
+  position: absolute;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+  display: grid;
+  place-items: center;
+  font-size: 10.5px;
+  font-weight: 800;
+  color: #fff;
+  box-shadow: var(--shadow-sm);
+}
+.seat--empty {
+  background: var(--surface);
+  border: 1.5px dashed var(--hairline);
+  color: var(--muted);
+}
+.seat--filled { border: 2px solid var(--surface); }
+
+/* A venue landmark (Dance Floor, DJ Booth, Bar, ...) on the Seating canvas —
+   deliberately smaller and un-shadowed compared to .seatroom so a floor plan
+   with both reads as "tables are the main content, landmarks are context,"
+   not two competing visual weights. No seats, just an icon + label pill. */
+.floorplanel {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  cursor: grab;
+  user-select: none;
+  touch-action: none;
+  z-index: 1;
+}
+.floorplanel--dragging { cursor: grabbing; z-index: 5; }
+.floorplanel__icon {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: var(--accent-2-soft);
+  color: var(--accent-2);
+  border: 1.5px dashed var(--accent-2);
+}
+.floorplanel__label {
+  font-size: 10px;
+  font-weight: 700;
+  color: var(--muted);
+  white-space: nowrap;
+  max-width: 84px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.guestlist { display: flex; flex-direction: column; gap: 8px; }
+/* .guestrow is already its own small card (background + radius), so unlike
+   .task above it needs no per-row override here — just let it tile into a
+   grid instead of stacking single-file down a 1500px-wide page. */
+@media (min-width: 1100px) {
+  .guestlist { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 10px; }
+}
+.guestrow {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: var(--r-input);
+  background: var(--surface-2);
+}
+.guestrow__avatar {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-size: 10.5px;
+  font-weight: 800;
+  color: #fff;
+  flex: none;
+}
+.guestrow__body { flex: 1; min-width: 0; }
+.guestrow__name { font-weight: 700; font-size: 13.5px; }
+.guestrow__meta { font-size: 11.5px; color: var(--muted); }
+
+/* ---------- Guests page (table-grouped roster) ---------- */
+.chipcount {
+  font-size: 11px;
+  font-weight: 700;
+  background: var(--surface-2);
+  color: var(--muted);
+  border-radius: var(--r-pill);
+  padding: 2px 7px;
+}
+.chip--on .chipcount { background: rgba(255, 255, 255, 0.25); color: #fff; }
+
+.eventhead { display: flex; align-items: baseline; gap: 12px; margin: 0 4px 14px; flex-wrap: wrap; }
+.eventhead h2 { font-family: var(--font-display); font-weight: 600; font-size: 22px; }
+.eventhead__count { font-size: 13px; color: var(--muted); }
+.eventhead__progress { margin-left: auto; display: flex; align-items: center; gap: 10px; font-size: 13px; color: var(--muted); }
+.eventhead__bar { width: 120px; height: 6px; border-radius: var(--r-pill); background: var(--surface-2); overflow: hidden; }
+.eventhead__bar i { display: block; height: 100%; background: linear-gradient(90deg, var(--accent), var(--accent-2)); border-radius: var(--r-pill); }
+
+/* One card per table, not one big card per event — mirrors how Seating
+   itself organizes guests, so "Head Table" here and "Head Table" on the
+   floor plan read as the same concept. */
+.tablegroup { background: var(--surface); border: 1px solid var(--hairline); border-radius: var(--r-card); box-shadow: var(--shadow-sm); margin-bottom: var(--sp-3); overflow: hidden; }
+.tablegroup__head { display: flex; align-items: center; gap: 12px; padding: 14px 20px; border-bottom: 1px solid var(--hairline); background: var(--surface-2); flex-wrap: wrap; }
+.tablegroup__name { font-weight: 700; font-size: 14px; }
+.tablegroup__meta { font-size: 12px; color: var(--muted); }
+.tablegroup__time { margin-left: auto; font-size: 11.5px; font-weight: 650; color: var(--accent-2); background: var(--accent-2-soft); padding: 4px 11px; border-radius: var(--r-pill); white-space: nowrap; }
+.tablegroup__rows { padding: 0 20px; }
+.tablegroup--unseated { border: 1.5px dashed var(--hairline); box-shadow: none; }
+.tablegroup--unseated .tablegroup__head { background: none; }
+.tablegroup--unseated .tablegroup__time { color: var(--warn); background: var(--warn-soft); }
+
+.guestfoot { display: flex; align-items: center; gap: 14px; background: var(--surface-2); border: 1px solid var(--hairline); border-radius: var(--r-input); padding: 12px 18px; margin-bottom: var(--sp-5); }
+.guestfoot__txt { font-size: 13px; color: var(--muted); }
+.guestfoot__txt b { color: var(--ink); }
+
+/* ---------- Coach Tour ---------- */
+.tour { position: fixed; inset: 0; z-index: 70; }
+.tour__scrim { position: fixed; inset: 0; background: var(--scrim); animation: fade-in 200ms var(--ease); }
+.tour__spot {
+  position: fixed;
+  z-index: 71;
+  border-radius: 16px;
+  box-shadow: 0 0 0 2px var(--accent), 0 0 0 9999px var(--scrim);
+  pointer-events: none;
+  transition: all 250ms var(--ease);
+}
+.tour__card {
+  position: fixed;
+  left: 50%;
+  bottom: calc(var(--sp-5) + var(--safe-bottom));
+  transform: translateX(-50%);
+  width: calc(100% - var(--sp-4) * 2);
+  max-width: 380px;
+  z-index: 72;
+  background: var(--surface);
+  border-radius: var(--r-card);
+  box-shadow: var(--shadow);
+  padding: var(--sp-4);
+  animation: sheet-in 280ms var(--ease);
+}
+.tour__dots { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: var(--sp-3); }
+.tour__dot { width: 6px; height: 6px; border-radius: 50%; background: var(--hairline); }
+.tour__dot--on { background: var(--accent); width: 16px; border-radius: 3px; }
+.tour__title { font-family: var(--font-display); font-size: 17px; font-weight: 700; margin-bottom: 4px; }
+.tour__body { font-size: 14px; color: var(--muted); margin: 0 0 var(--sp-4); line-height: 1.45; }
+.tour__grip {
+  width: 40px;
+  height: 5px;
+  border-radius: 999px;
+  background: var(--hairline);
+  margin: -2px auto 10px;
+  cursor: grab;
+  touch-action: none;
+}
+.tour__grip:active { cursor: grabbing; background: var(--muted); }
+.tour__actions { display: flex; justify-content: space-between; align-items: center; gap: var(--sp-3); }
+.tour__actions-right { display: flex; align-items: center; gap: var(--sp-3); }
+.tour__actions .btn { width: auto; padding: 10px 20px; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
+}
+
+/* ============================================================
+   App-wide chrome for the art-deco (dark) / editorial (light) pass —
+   "update the entire app with this style" (owner, 2026-07-28). The
+   color/material system itself (backgrounds, cards, shadows, radii)
+   is now just tokens.css's global palette, so every screen already
+   inherits it with no per-screen work. What's left here is the stuff
+   tokens alone can't express: the Sidebar's structural look (glass
+   blur removed, nav icons hidden, flat left-border/inverted-block
+   active state instead of the old gradient pill, no brand glow), the
+   demo banner's outline treatment, and the shared `.section-title`
+   typographic voice (italic serif in editorial, tracked small-caps in
+   deco) used by every card header app-wide. The Dashboard's OWN
+   bespoke layout (stat strip, 2-col needs-attention grid, the redrawn
+   calendar, meter rows) stays below this block, still scoped to
+   `.app--dashboard` since no other screen has equivalent content to
+   reflow that way — but it no longer needs to redefine any color
+   token itself, since those are already the page default. */
+
+/* ---- demo banner ---- */
+.demobar { background: var(--surface-2); color: var(--muted); border-bottom: 1px solid var(--hairline); }
+.demobar__btn { background: none; border: 1px solid var(--hairline); color: var(--ink); box-shadow: none; }
+
+/* ---- sidebar (left panel + its live feed) ---- */
+.sidebar { background: var(--surface); backdrop-filter: none; }
+.sidebar__brand { border-bottom: 1px solid var(--hairline); padding-bottom: var(--sp-4); }
+.sidebar__brand::before { display: none; }
+.brand-demo { background: none; border: 1px solid var(--hairline); color: var(--muted); }
+.sidebar__ico { display: none; }
+/* --accent-text (not --muted) on purpose: this app's own dedicated
+   "renders as literal text" token — inactive nav labels stay fully
+   readable rather than merely de-emphasized. */
+.sidebar__item { color: var(--accent-text); border-left: 2px solid transparent; border-radius: 0; }
+.sidebar__item:hover { background: var(--surface-2); color: var(--ink); transform: none; }
+/* Editorial (light) default: a solid inverted block, no gradient. */
+.sidebar__item--on {
+  background: var(--ink);
+  color: var(--surface);
+  box-shadow: none;
+  font-weight: 700;
+}
+.sidebar__item--on:hover { background: var(--ink); color: var(--surface); }
+.sidebar__version { color: var(--muted); }
+
+/* ---- the panel shell: every screen's main content sits inside one
+   bordered panel now, not floating cards on a soft page gradient. */
+.app__main {
+  /* Translucent, not flat --surface: this panel is full-bleed and opaque
+     by default, which made the fixed .petalfall layer behind it invisible
+     on EVERY screen (it is the real blocker — not the cards, which merely
+     sit on top of it). It is the single veil the petals are seen through;
+     .app__main .card below drops its own redundant fill so a card never
+     stacks a second veil on this one and cancels the effect out. */
+  background: color-mix(in srgb, var(--surface) 60%, transparent);
+  color: var(--ink);
+  border: 1px solid var(--hairline);
+  border-radius: 16px;
+}
+/* Scoped to .app__main, so `.card` inside a BottomSheet/dialog keeps its
+   own opaque fill. Visually identical to --surface here: in theme pass 3
+   a card and the panel it sits on are the SAME cream, delineated by the
+   hairline border, so removing the fill changes nothing except letting
+   one veil (the panel's) do the work instead of two stacked ones. */
+.app__main .card { background: transparent; }
+.app--dashboard .app__main .card + .card { margin-top: 0; }
+
+/* ---- header: title/subtitle/tour + the 4-tile stat strip ---- */
+.app--dashboard .app__main .dashv2-header {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--sp-4);
+  flex-wrap: wrap;
+  border-bottom: 1px solid var(--ink);
+  padding-bottom: 14px;
+  margin-bottom: var(--sp-5);
+}
+.app--dashboard .app__main .dashv2-header .page-sub { margin-top: 4px; }
+/* A wide art-deco banner, not a small floating icon — spans most of the
+   header, sized to actually read as a deliberate piece, not a stray
+   afterthought (a small 96px fan here looked "ridiculous," per direct
+   owner feedback: too small and randomly placed to feel intentional). */
+.app--dashboard .app__main .dashv2-header__banner {
+  display: block;
+  width: min(100%, 820px);
+  height: auto;
+  margin: 0 auto 14px;
+  opacity: 0.92;
+}
+@media (max-width: 640px) {
+  .app--dashboard .app__main .dashv2-header__banner { display: none; }
+}
+.tour-btn svg { display: none; }
+
+.app--dashboard .app__main .dashv2-stats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  border-top: 1px solid var(--ink);
+  border-bottom: 1px solid var(--ink);
+  margin-bottom: var(--sp-5);
+}
+.app--dashboard .app__main .dashv2-stats .stat { padding: 14px 12px; text-align: center; border-right: 1px solid var(--hairline); }
+.app--dashboard .app__main .dashv2-stats .stat:last-child { border-right: none; }
+.app--dashboard .app__main .dashv2-stats .k { text-transform: uppercase; letter-spacing: 0.12em; }
+.app--dashboard .app__main .dashv2-stats .stat--accent .v { color: var(--warn); }
+
+/* ---- section headers: every .section-title app-wide ---- */
+.section-title { font-style: italic; font-weight: 400; }
+
+/* ---- generic flat row (needs attention / coming up / vendor follow-up) ---- */
+.app--dashboard .app__main .dashv2-row {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  width: 100%;
+  border: none;
+  background: none;
+  text-align: left;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--hairline);
+  font: inherit;
+  color: inherit;
+}
+.app--dashboard .app__main .dashv2-row--noborder { border-bottom: none; }
+.app--dashboard .app__main .dashv2-row__label { flex: 1; font-size: 13px; color: var(--ink); }
+.app--dashboard .app__main .dashv2-row__sub { color: var(--muted); font-weight: 400; }
+.app--dashboard .app__main .dashv2-row__value {
+  font-family: var(--font-display);
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink);
+  flex: none;
+  white-space: nowrap;
+}
+.app--dashboard .app__main .dashv2-row__value--tag {
+  font-family: var(--font);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.app--dashboard .app__main .dashv2-attn { display: grid; grid-template-columns: 1fr 1fr; gap: 0 24px; }
+.app--dashboard .app__main .dashv2-link {
+  border: none;
+  background: none;
+  padding: 0;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--accent-text);
+  border-bottom: 1px solid var(--accent-2);
+  cursor: pointer;
+  flex: none;
+}
+
+/* ---- month calendar ---- */
+.app--dashboard .app__main .dashv2-cal { border: 1px solid var(--hairline); }
+.app--dashboard .app__main .dashv2-cal__head,
+.app--dashboard .app__main .dashv2-cal__grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); }
+.app--dashboard .app__main .dashv2-cal__head { border-bottom: 1px solid var(--hairline); }
+.app--dashboard .app__main .dashv2-cal__hd {
+  padding: 7px;
+  text-align: center;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--muted);
+  border-right: 1px solid var(--hairline);
+}
+.app--dashboard .app__main .dashv2-cal__head > *:last-child { border-right: none; }
+.app--dashboard .app__main .dashv2-cal__day {
+  border: none;
+  border-right: 1px solid var(--hairline);
+  border-bottom: 1px solid var(--hairline);
+  border-radius: 0;
+  background: none;
+  font-family: var(--font-display);
+  font-size: 12.5px;
+  color: var(--ink);
+  padding: 11px 6px;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  cursor: pointer;
+}
+.app--dashboard .app__main .dashv2-cal__grid > *:nth-child(7n) { border-right: none; }
+.app--dashboard .app__main .dashv2-cal__grid > *:nth-last-child(-n+7) { border-bottom: none; }
+.app--dashboard .app__main .dashv2-cal__day--out { color: var(--muted); opacity: 0.5; }
+.app--dashboard .app__main .dashv2-cal__day--today { background: var(--ink); color: var(--surface); font-weight: 700; }
+.app--dashboard .app__main .dashv2-cal__dot { width: 5px; height: 5px; border-radius: 50%; flex: none; }
+
+/* ---- multi-column card rows ---- */
+.app--dashboard .app__main .dashv2-body { display: flex; flex-direction: column; gap: var(--sp-4); }
+.app--dashboard .app__main .dashv2-row2 { display: grid; grid-template-columns: 1fr 1fr; gap: var(--sp-4); }
+.app--dashboard .app__main .dashv2-row3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: var(--sp-4); }
+.app--dashboard .app__main .dashv2-row4 { display: grid; grid-template-columns: 1.4fr 1fr; gap: var(--sp-4); }
+.app--dashboard .app__main .dashv2-subhead { margin-top: var(--sp-5); }
+
+/* ---- segmented bar + percentage legend (spending by category, RSVPs) ---- */
+.chart-statusbar__track { border-radius: 0; }
+.app--dashboard .app__main .dashv2-legend { display: grid; grid-template-columns: 1fr 1fr; gap: 2px 14px; font-size: 12px; }
+.app--dashboard .app__main .dashv2-legend--single { grid-template-columns: 1fr; }
+.app--dashboard .app__main .dashv2-legend__row { display: flex; justify-content: space-between; padding: 2px 0; }
+.app--dashboard .app__main .dashv2-legend__label { display: inline-flex; align-items: center; gap: 6px; color: var(--ink); }
+.app--dashboard .app__main .dashv2-legend__dot { width: 8px; height: 8px; flex: none; }
+.app--dashboard .app__main .dashv2-legend__value { font-family: var(--font-display); color: var(--ink); font-weight: 600; }
+.app--dashboard .app__main .dashv2-bignum {
+  font-family: var(--font-display);
+  font-size: 26px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  margin-bottom: 8px;
+}
+
+/* ---- labeled meter rows (checklist status, vendor booking progress) ---- */
+.app--dashboard .app__main .dashv2-meterlist { display: flex; flex-direction: column; gap: 9px; }
+.app--dashboard .app__main .dashv2-meterlist .pbar { height: 4px; }
+.app--dashboard .app__main .dashv2-meter__head { display: flex; justify-content: space-between; margin-bottom: 4px; }
+.app--dashboard .app__main .dashv2-meter__pct { font-family: var(--font-display); font-weight: 600; color: var(--ink); }
+
+@media (max-width: 899px) {
+  .app--dashboard .app__main .dashv2-attn,
+  .app--dashboard .app__main .dashv2-row2,
+  .app--dashboard .app__main .dashv2-row3,
+  .app--dashboard .app__main .dashv2-row4,
+  .app--dashboard .app__main .dashv2-stats { grid-template-columns: 1fr; }
+  .app--dashboard .app__main .dashv2-stats .stat { border-right: none; border-bottom: 1px solid var(--hairline); }
+  .app--dashboard .app__main .dashv2-stats .stat:last-child { border-bottom: none; }
+}
+@media (max-width: 899px) {
+  :root[data-theme="dark"] .app--dashboard .app__main .dashv2-stats .stat { border: 1px solid var(--hairline); }
+}
+@media (max-width: 899px) and (prefers-color-scheme: dark) {
+  :root[data-theme="auto"] .app--dashboard .app__main .dashv2-stats .stat { border: 1px solid var(--hairline); }
+}
+
+/* ---- dark/art-deco structural differences ---- */
+/* The mockup's dark calendar keeps horizontal week dividers, it just
+   drops the outer box and the vertical column rules — so only
+   border-right/the outer border go transparent, NOT border-bottom
+   (an earlier blanket `border-color: transparent` here wiped every
+   line including the row dividers; fixed to be that specific). */
+:root[data-theme="dark"] .app--dashboard .app__main .dashv2-cal { border-color: transparent; }
+:root[data-theme="dark"] .app--dashboard .app__main .dashv2-cal__hd,
+:root[data-theme="dark"] .app--dashboard .app__main .dashv2-cal__day {
+  border-right-color: transparent;
+}
+:root[data-theme="dark"] .app--dashboard .app__main .dashv2-header {
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  border-bottom: 1px solid var(--accent-2);
+  padding-top: var(--sp-2);
+}
+:root[data-theme="dark"] .app--dashboard .app__main .dashv2-header .page-title { text-transform: uppercase; letter-spacing: 0.06em; }
+:root[data-theme="dark"] .app--dashboard .app__main .dashv2-header__banner { opacity: 1; }
+:root[data-theme="dark"] .section-title {
+  font-style: normal;
+  text-transform: uppercase;
+  letter-spacing: 0.14em;
+  color: var(--accent-2);
+}
+:root[data-theme="dark"] .app--dashboard .app__main .dashv2-stats { border-color: transparent; gap: 8px; }
+:root[data-theme="dark"] .app--dashboard .app__main .dashv2-stats .stat { border: 1px solid var(--hairline); border-right: 1px solid var(--hairline); }
+:root[data-theme="dark"] .app--dashboard .app__main .dashv2-stats .stat--highlight { border-color: var(--accent-2); background: var(--surface-2); }
+:root[data-theme="dark"] .app--dashboard .app__main .dashv2-stats .stat--highlight .k { color: var(--accent-2); }
+:root[data-theme="dark"] .app--dashboard .app__main .dashv2-stats .stat--highlight .v { color: var(--accent); }
+:root[data-theme="dark"] .app--dashboard .app__main .dashv2-cal__day--today { background: var(--accent-2); color: var(--surface); }
+/* Deco (dark) sidebar: a flat left accent bar instead of the light
+   theme's solid inverted block. */
+:root[data-theme="dark"] .sidebar__item--on {
+  background: var(--surface-2);
+  color: var(--accent);
+  border-left-color: var(--accent);
+}
+:root[data-theme="dark"] .sidebar__item--on:hover { background: var(--surface-2); color: var(--accent); }
+@media (prefers-color-scheme: dark) {
+  :root[data-theme="auto"] .app--dashboard .app__main .dashv2-cal { border-color: transparent; }
+  :root[data-theme="auto"] .app--dashboard .app__main .dashv2-cal__hd,
+  :root[data-theme="auto"] .app--dashboard .app__main .dashv2-cal__day {
+    border-right-color: transparent;
+  }
+  :root[data-theme="auto"] .app--dashboard .app__main .dashv2-header {
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+    border-bottom: 1px solid var(--accent-2);
+    padding-top: var(--sp-2);
+  }
+  :root[data-theme="auto"] .app--dashboard .app__main .dashv2-header .page-title { text-transform: uppercase; letter-spacing: 0.06em; }
+  :root[data-theme="auto"] .app--dashboard .app__main .dashv2-header__banner { opacity: 1; }
+  :root[data-theme="auto"] .section-title {
+    font-style: normal;
+    text-transform: uppercase;
+    letter-spacing: 0.14em;
+    color: var(--accent-2);
+  }
+  :root[data-theme="auto"] .app--dashboard .app__main .dashv2-stats { border-color: transparent; gap: 8px; }
+  :root[data-theme="auto"] .app--dashboard .app__main .dashv2-stats .stat { border: 1px solid var(--hairline); border-right: 1px solid var(--hairline); }
+  :root[data-theme="auto"] .app--dashboard .app__main .dashv2-stats .stat--highlight { border-color: var(--accent-2); background: var(--surface-2); }
+  :root[data-theme="auto"] .app--dashboard .app__main .dashv2-stats .stat--highlight .k { color: var(--accent-2); }
+  :root[data-theme="auto"] .app--dashboard .app__main .dashv2-stats .stat--highlight .v { color: var(--accent); }
+  :root[data-theme="auto"] .app--dashboard .app__main .dashv2-cal__day--today { background: var(--accent-2); color: var(--surface); }
+  :root[data-theme="auto"] .sidebar__item--on {
+    background: var(--surface-2);
+    color: var(--accent);
+    border-left-color: var(--accent);
+  }
+  :root[data-theme="auto"] .sidebar__item--on:hover { background: var(--surface-2); color: var(--accent); }
+}

@@ -1,0 +1,171 @@
+// Decor Inventory: every decor item, grouped by location, with a stat row
+// (total cost = sum of costPerUnit * quantity, count by status). Follows the
+// same list-of-cards + BottomSheet CRUD pattern as VendorsScreen/VendorSheet.
+import { useMemo, useState } from "react";
+import { EmptyState } from "../../components/EmptyState";
+import { Chip, ChipRow } from "../../components/Chip";
+import { PageTourButton } from "../../components/PageTourButton";
+import { IconPlus } from "../../components/icons";
+import { useDecor } from "../../stores/useDecor";
+import { useSettings } from "../../stores/useSettings";
+import { onActivateKey } from "../../lib/a11y";
+import { money } from "../../lib/ui";
+import { DECOR_STATUSES, type DecorItem, type DecorStatus } from "../../lib/types";
+import { DecorSheet } from "./DecorSheet";
+
+const STATUS_LABEL: Record<DecorStatus, string> = {
+  ToBeDecided: "To Be Decided",
+  Confirmed: "Confirmed",
+  Cancelled: "Cancelled",
+};
+
+const STATUS_COLOR: Record<DecorStatus, string> = {
+  ToBeDecided: "var(--warn)",
+  Confirmed: "var(--success)",
+  Cancelled: "var(--alert)",
+};
+
+export function DecorScreen() {
+  const { items } = useDecor();
+  const { currency } = useSettings();
+
+  const [statusFilter, setStatusFilter] = useState<DecorStatus | "">("");
+  const [sheetOpen, setSheetOpen] = useState(false);
+  const [editId, setEditId] = useState<string | null>(null);
+
+  const totalCost = useMemo(
+    () => items.reduce((a, d) => a + (d.costPerUnit || 0) * (d.quantity || 0), 0),
+    [items]
+  );
+  const statusCounts = useMemo(() => {
+    const m = new Map<DecorStatus, number>();
+    for (const d of items) m.set(d.status, (m.get(d.status) ?? 0) + 1);
+    return m;
+  }, [items]);
+
+  const filtered = useMemo(
+    () => (statusFilter ? items.filter((d) => d.status === statusFilter) : items),
+    [items, statusFilter]
+  );
+
+  const grouped = useMemo(() => {
+    const m = new Map<string, DecorItem[]>();
+    for (const d of filtered) {
+      const key = d.location || "Unspecified location";
+      if (!m.has(key)) m.set(key, []);
+      m.get(key)!.push(d);
+    }
+    return Array.from(m.entries()).sort((a, b) => a[0].localeCompare(b[0]));
+  }, [filtered]);
+
+  function openAdd() {
+    setEditId(null);
+    setSheetOpen(true);
+  }
+  function openEdit(id: string) {
+    setEditId(id);
+    setSheetOpen(true);
+  }
+
+  return (
+    <div>
+      <div className="spread" style={{ alignItems: "flex-start", gap: 12, marginBottom: "var(--sp-4)" }}>
+        <div>
+          <h1 className="page-title" style={{ marginBottom: 4 }}>Decor</h1>
+          <p className="page-sub" style={{ marginBottom: 0 }}>Every decor item, grouped by where it's going.</p>
+        </div>
+        <PageTourButton />
+      </div>
+
+      {items.length === 0 ? (
+        <EmptyState
+          icon={<img src="/decor/sticker-candelabra.webp" alt="" width={36} style={{ objectFit: "contain" }} />}
+          title="No decor items yet"
+          sub="Add a decor item to start tracking centerpieces, lighting, and more."
+        >
+          <button className="btn btn--primary btn--auto" onClick={openAdd}>
+            <IconPlus size={16} /> Add your first item
+          </button>
+        </EmptyState>
+      ) : (
+        <>
+          <div className="stat-row" style={{ marginBottom: "var(--sp-4)" }} data-tour="decor-stats">
+            <div className="card stat">
+              <div className="k">Total cost</div>
+              <div className="v">{money(totalCost, currency)}</div>
+            </div>
+            {DECOR_STATUSES.map((s) => (
+              <div className="card stat" key={s}>
+                <div className="k">{STATUS_LABEL[s]}</div>
+                <div className="v">{statusCounts.get(s) ?? 0}</div>
+              </div>
+            ))}
+          </div>
+
+          <div style={{ display: "flex", gap: 12, marginBottom: "var(--sp-4)", flexWrap: "wrap" }}>
+            <button className="btn btn--primary btn--auto" data-tour="decor-add" onClick={openAdd}>
+              <IconPlus size={16} /> Add Decor Item
+            </button>
+          </div>
+
+          <div className="field">
+            <div className="field__label">Status</div>
+            <ChipRow>
+              <Chip active={!statusFilter} onClick={() => setStatusFilter("")}>All</Chip>
+              {DECOR_STATUSES.map((s) => (
+                <Chip key={s} active={statusFilter === s} dotColor={STATUS_COLOR[s]} onClick={() => setStatusFilter((f) => (f === s ? "" : s))}>
+                  {STATUS_LABEL[s]}
+                </Chip>
+              ))}
+            </ChipRow>
+          </div>
+
+          {grouped.length === 0 ? (
+            <div className="card" style={{ textAlign: "center" }}>
+              <p className="muted" style={{ margin: 0 }}>No decor items match this filter.</p>
+            </div>
+          ) : (
+            <div data-tour="decor-list">
+              {grouped.map(([location, list]) => (
+                <section key={location} className="taskgroup">
+                  <div className="taskgroup__head">
+                    <h2>{location}</h2>
+                    <span className="taskgroup__count">{list.length}</span>
+                  </div>
+                  <div className="taskgroup__card">
+                    {list.map((d) => (
+                      <DecorRow key={d.id} item={d} currency={currency} onOpen={() => openEdit(d.id)} />
+                    ))}
+                  </div>
+                </section>
+              ))}
+            </div>
+          )}
+        </>
+      )}
+
+      <DecorSheet open={sheetOpen} itemId={editId} onClose={() => setSheetOpen(false)} />
+    </div>
+  );
+}
+
+function DecorRow({ item, currency, onOpen }: { item: DecorItem; currency: string; onOpen: () => void }) {
+  const lineTotal = (item.costPerUnit || 0) * (item.quantity || 0);
+  return (
+    <div className="task" role="button" tabIndex={0} style={{ cursor: "pointer" }} onClick={onOpen} onKeyDown={onActivateKey(onOpen)}>
+      <span className="task__body">
+        <span className="task__title">{item.item || "Untitled item"}</span>
+        <span className="task__meta">
+          <span className="dotchip">
+            <span className="dotchip__dot" style={{ background: STATUS_COLOR[item.status] }} />
+            {STATUS_LABEL[item.status]}
+          </span>
+          <span className="dotchip">{item.buyOrRent}</span>
+          {item.quantity > 0 && <span className="dotchip">Qty {item.quantity}</span>}
+          {item.vendor && <span className="dotchip">{item.vendor}</span>}
+        </span>
+      </span>
+      {lineTotal > 0 && <span style={{ fontWeight: 700, flex: "none" }}>{money(lineTotal, currency)}</span>}
+    </div>
+  );
+}

@@ -1,0 +1,244 @@
+/* ============================================================
+   Design tokens: Wedding Planner
+   Theme pass 3 (2026-07-28): light theme goes editorial (cream panels,
+   black-ink rule lines, italic serif section heads), dark theme goes
+   art-deco (near-black panels, warm antique-gold rules, small-caps
+   tracked section heads). Bordered and flat, not shadowed and round —
+   replaces the earlier "First Love"/"Old Flame" pass (soft blush/lilac
+   clouds, dual pink-contact + lavender-bloom shadow, gradient pink-
+   into-lavender signature), which is why the shadow tokens below are
+   now a single, much quieter neutral ink shadow and --r-card/--r-input
+   dropped to 0 — this is a full re-skin, not a recolor of the old
+   structural identity, per the owner's own distinction between the
+   two ("not the design" vs. "adapt the new design"). Built from an
+   owner-supplied mockup pair (dark_deco/light_dashboard
+   complete_all_cards.html, 2026-07-28), first landed Dashboard-only,
+   then promoted here to the app-wide token set on explicit request
+   ("update the entire app with this style") so every screen inherits
+   it automatically — same token NAMES as before, so nothing outside
+   this file needed to change to reskin the whole app. Category
+   pastels and the priority ramp are UNCHANGED: already own-hued and
+   confirmed (via live screenshot) to read well on both new
+   backgrounds, so there was nothing to fix there.
+   Selected via data-theme on <html>; "auto" follows OS.
+   ============================================================ */
+
+:root {
+  /* ---- Category pastels ----
+     A FIXED pool reserved for the default event categories (see
+     DEFAULT_CATEGORIES in lib/types.ts + FIXED in lib/ui.ts). A
+     user-created category is hash-assigned from the separate EXTENDED
+     pool below instead, so it's never visually indistinguishable from a
+     built-in one. Softened into the same blush/lilac/peach family as the
+     rest of the palette, spaced apart, and checked against every other
+     color family (priority/status) shown alongside them. */
+  --cat-rose: #f6c1d2;
+  --cat-marigold: #f8d9ae;
+  --cat-sky: #d3c8f0;
+  --cat-sage: #cfe6c9;
+  --cat-plum: #e3c6e8;
+  --cat-clay: #f3cbae;
+  /* Extended pool: hash-assigned to custom categories only. */
+  --cat-teal: #bfe3dd;
+  --cat-berry: #eab9c8;
+  --cat-honey: #f6e0a8;
+  --cat-slate: #ccc8de;
+  --cat-moss: #cfe0b8;
+  --cat-lilac: #e4d2ef;
+  /* Text-safe deep versions: pastels above are fills only; anything
+     rendered AS text/icon color must use one of these (≥4.5:1 on --bg). */
+  --cat-rose-ink: #9c4358;
+  --cat-sky-ink: #5c4a8a;
+
+  /* ---- Priority ramp (Very High -> On Hold, 6 levels) ----
+     Own dedicated hues so a priority chip never reads as a duplicate of a
+     category/status chip shown in the same filter row. */
+  --pri-veryhigh: #c23b5e;
+  --pri-high: #d9824f;
+  --pri-medium: #b4923a;
+  --pri-low: #5c9463;
+  --pri-verylow: #6f86ad;
+  --pri-onhold: #8b7391;
+
+  /* ---- Radii ----
+     Sharp on purpose now: a bordered ledger page, not a keepsake card.
+     Cards/inputs/sheets go flat; pills (badges, buttons, chips, the
+     status/vendor tags) stay fully round — the one rounded shape left,
+     so it still reads as a distinct control rather than a stray corner. */
+  --r-card: 0px;
+  --r-input: 0px;
+  --r-pill: 999px;
+
+  /* ---- Spacing scale ---- */
+  --sp-1: 4px;
+  --sp-2: 8px;
+  --sp-3: 12px;
+  --sp-4: 16px;
+  --sp-5: 20px;
+  --sp-6: 24px;
+  --sp-8: 32px;
+
+  /* ---- Type ----
+     A serif display face for headings/event titles/hero numbers, reading
+     like a love letter. System-serif stack only, no webfont fetch. */
+  --font-display: ui-serif, "New York", "Iowan Old Style", "Palatino Linotype",
+    Georgia, "Times New Roman", serif;
+  --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto,
+    "Helvetica Neue", Arial, system-ui, sans-serif;
+
+  /* ---- Motion ---- */
+  --ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --dur: 300ms;
+
+  /* ---- Safe-area (iOS notch / home indicator) ---- */
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+/* ---------- Editorial (light) ---------- */
+:root,
+:root[data-theme="light"] {
+  /* Softened toward white on explicit owner request (twice — nudged
+     further the second time), less ivory/cream, still a hair off pure
+     white so it reads as paper, not a cold #fff. */
+  --bg: #fefdfa;
+  --bg-grad: #fefdfa;
+  --surface: #fefdfa;
+  --surface-2: #f9f4ea;
+  --ink: #1c1a16;
+  --muted: #655c47; /* darkened past the old ~4.6:1 minimum on explicit owner request: no light text, anywhere */
+  --hairline: #e3dccc;
+  --accent: #1c1a16; /* ink itself as the fill/gradient accent — a black rule, not a tint */
+  --accent-2: #8a6a3c; /* antique brown, the secondary accent */
+  --accent-soft: #f9f4ea;
+  --accent-2-soft: #f6f1e6;
+  /* --accent here IS already ink (fully text-safe on its own), but this
+     stays as the dedicated "renders as literal text/icon color" token so
+     every existing --accent-text call site keeps working unchanged. */
+  --accent-text: #55503f;
+  --success: #4f7a52;
+  --success-soft: #e7efe2;
+  /* --alert stays a genuinely distinct danger red — separate from --warn's
+     terracotta "hot" tone — so a Danger Zone delete button never reads as
+     the same severity as an overdue-task callout. */
+  --alert: #8f3324;
+  --alert-soft: #f5e2dd;
+  --warn: #b0483a;
+  --warn-soft: #f7e8e4;
+  /* One quiet neutral-ink shadow, not the old dual pink-contact +
+     lavender-bloom pair — cards get their shape from a hairline border
+     now (see base.css), so this only needs to lift genuine overlays
+     (sheets, toasts, the coach tour card) a little off the page. */
+  --shadow: 0 2px 6px rgba(28, 26, 22, 0.06), 0 14px 30px rgba(28, 26, 22, 0.08);
+  --shadow-sm: 0 2px 6px rgba(28, 26, 22, 0.06), 0 6px 14px rgba(28, 26, 22, 0.06);
+  --scrim: rgba(28, 26, 22, 0.32);
+  color-scheme: light;
+}
+
+/* ---------- Art Deco (dark) ---------- */
+:root[data-theme="dark"] {
+  --bg: #14120e;
+  --bg-grad: #14120e;
+  --surface: #14120e;
+  --surface-2: #1d1910;
+  --ink: #efe6cf;
+  --muted: #8c7b54;
+  --hairline: #4a3d22;
+  --accent: #d8be7f;
+  --accent-2: #a8894b;
+  --accent-soft: #241f14;
+  --accent-2-soft: #201b12;
+  /* Dark theme's --accent is already light-on-dark, so it's text-safe as-is
+     (unlike light theme's, which needs the darker --accent-text override). */
+  --accent-text: #d8be7f;
+  --success: #7fcb9e;
+  --success-soft: #234133;
+  /* --alert stays a genuinely distinct danger red — separate from --warn's
+     bright-gold "hot" tone — so a Danger Zone delete button never reads as
+     the same severity as an overdue-task callout. */
+  --alert: #cc6b52;
+  --alert-soft: #2a1a14;
+  --warn: #d8be7f;
+  --warn-soft: #241f14;
+  /* One quiet near-black contact shadow, no colored ambient bloom — the
+     old dual pink-contact + lavender-glow pair was very much "Old Flame"
+     branding; the art-deco pass gets its depth from a gold hairline
+     border instead (see base.css), so this only needs to lift genuine
+     overlays (sheets, toasts, the coach tour card) a little off the page. */
+  --shadow: 0 2px 8px rgba(0, 0, 0, 0.4), 0 16px 34px rgba(0, 0, 0, 0.28);
+  --shadow-sm: 0 2px 8px rgba(0, 0, 0, 0.35), 0 8px 18px rgba(0, 0, 0, 0.22);
+  --scrim: rgba(0, 0, 0, 0.6);
+  color-scheme: dark;
+
+  --cat-rose: #d98fa3;
+  --cat-marigold: #d9b384;
+  --cat-sky: #a996d6;
+  --cat-sage: #8fbb85;
+  --cat-plum: #c48fc9;
+  --cat-clay: #d99f7a;
+  --cat-teal: #6cb3a8;
+  --cat-berry: #d68ba0;
+  --cat-honey: #d1b56a;
+  --cat-slate: #9994c2;
+  --cat-moss: #9ab87e;
+  --cat-lilac: #c4a3d6;
+  --cat-rose-ink: #f0b4c2;
+  --cat-sky-ink: #c9b3ea;
+
+  --pri-veryhigh: #e08099;
+  --pri-high: #e8a374;
+  --pri-medium: #d1b35e;
+  --pri-low: #82bb87;
+  --pri-verylow: #93aad0;
+  --pri-onhold: #b096b7;
+}
+
+/* Follow OS when data-theme="auto" (or unset by app boot) */
+@media (prefers-color-scheme: dark) {
+  :root[data-theme="auto"] {
+    --bg: #14120e;
+    --bg-grad: #14120e;
+    --surface: #14120e;
+    --surface-2: #1d1910;
+    --ink: #efe6cf;
+    --muted: #8c7b54;
+    --hairline: #4a3d22;
+    --accent: #d8be7f;
+    --accent-2: #a8894b;
+    --accent-soft: #241f14;
+    --accent-2-soft: #201b12;
+    --accent-text: #d8be7f;
+    --success: #7fcb9e;
+    --success-soft: #234133;
+    --alert: #cc6b52;
+    --alert-soft: #2a1a14;
+    --warn: #d8be7f;
+    --warn-soft: #241f14;
+    --shadow: 0 2px 8px rgba(0, 0, 0, 0.4), 0 16px 34px rgba(0, 0, 0, 0.28);
+    --shadow-sm: 0 2px 8px rgba(0, 0, 0, 0.35), 0 8px 18px rgba(0, 0, 0, 0.22);
+    --scrim: rgba(0, 0, 0, 0.6);
+    color-scheme: dark;
+
+    --cat-rose: #d98fa3;
+    --cat-marigold: #d9b384;
+    --cat-sky: #a996d6;
+    --cat-sage: #8fbb85;
+    --cat-plum: #c48fc9;
+    --cat-clay: #d99f7a;
+    --cat-teal: #6cb3a8;
+    --cat-berry: #d68ba0;
+    --cat-honey: #d1b56a;
+    --cat-slate: #9994c2;
+    --cat-moss: #9ab87e;
+    --cat-lilac: #c4a3d6;
+    --cat-rose-ink: #f0b4c2;
+    --cat-sky-ink: #c9b3ea;
+
+    --pri-veryhigh: #e08099;
+    --pri-high: #e8a374;
+    --pri-medium: #d1b35e;
+    --pri-low: #82bb87;
+    --pri-verylow: #93aad0;
+    --pri-onhold: #b096b7;
+  }
+}

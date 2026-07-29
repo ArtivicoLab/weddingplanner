@@ -1,0 +1,115 @@
+import { create } from "zustand";
+import { getKV, setKV } from "../lib/db";
+import {
+  DEFAULT_EXPENSE_CATEGORIES,
+  DEFAULT_GUEST_TAGS,
+  DEFAULT_MEAL_OPTIONS,
+  DEFAULT_PARTY_ROLES,
+  DEFAULT_VENDOR_CATEGORIES,
+  type Settings,
+} from "../lib/types";
+
+const KEY = "settings";
+const DEFAULTS: Settings = {
+  name: "",
+  currency: "$",
+  weekStart: 0,
+  theme: "auto",
+  partner1Name: "",
+  partner2Name: "",
+  weddingDate: "",
+  weddingTime: "",
+  venueName: "",
+  venueAddress: "",
+  totalBudget: 0,
+  partner1Nickname: "",
+  partner1Age: "",
+  partner1Occupation: "",
+  partner1Hometown: "",
+  partner1Email: "",
+  partner1Phone: "",
+  partner1Culture: "",
+  partner2Nickname: "",
+  partner2Age: "",
+  partner2Occupation: "",
+  partner2Hometown: "",
+  partner2Email: "",
+  partner2Phone: "",
+  partner2Culture: "",
+  howWeMet: "",
+  helpers: [],
+  expenseCategories: [...DEFAULT_EXPENSE_CATEGORIES],
+  vendorCategories: [...DEFAULT_VENDOR_CATEGORIES],
+  guestTags: [...DEFAULT_GUEST_TAGS],
+  mealOptions: [...DEFAULT_MEAL_OPTIONS],
+  partyRoles: [...DEFAULT_PARTY_ROLES],
+  accessCode: "",
+  activated: false,
+};
+
+interface SettingsState extends Settings {
+  loaded: boolean;
+  load: () => Promise<void>;
+  update: (patch: Partial<Settings>) => void;
+}
+
+function applyTheme(theme: Settings["theme"]) {
+  document.documentElement.setAttribute("data-theme", theme);
+}
+
+export const useSettings = create<SettingsState>((set, get) => ({
+  ...DEFAULTS,
+  loaded: false,
+  load: async () => {
+    const stored = (await getKV<Settings>(KEY)) ?? {};
+    const merged = { ...DEFAULTS, ...stored };
+    applyTheme(merged.theme);
+    set({ ...merged, loaded: true });
+  },
+  update: (patch) => {
+    const prev = pickSettings(get());
+    const next = { ...prev, ...patch };
+    if (patch.theme) applyTheme(patch.theme);
+    set(patch);
+    void setKV(KEY, next);
+  },
+}));
+
+function pickSettings(s: Settings): Settings {
+  return {
+    name: s.name,
+    currency: s.currency,
+    weekStart: s.weekStart,
+    theme: s.theme,
+    partner1Name: s.partner1Name,
+    partner2Name: s.partner2Name,
+    weddingDate: s.weddingDate,
+    weddingTime: s.weddingTime,
+    venueName: s.venueName,
+    venueAddress: s.venueAddress,
+    totalBudget: s.totalBudget,
+    partner1Nickname: s.partner1Nickname,
+    partner1Age: s.partner1Age,
+    partner1Occupation: s.partner1Occupation,
+    partner1Hometown: s.partner1Hometown,
+    partner1Email: s.partner1Email,
+    partner1Phone: s.partner1Phone,
+    partner1Culture: s.partner1Culture,
+    partner2Nickname: s.partner2Nickname,
+    partner2Age: s.partner2Age,
+    partner2Occupation: s.partner2Occupation,
+    partner2Hometown: s.partner2Hometown,
+    partner2Email: s.partner2Email,
+    partner2Phone: s.partner2Phone,
+    partner2Culture: s.partner2Culture,
+    howWeMet: s.howWeMet,
+    helpers: s.helpers,
+    expenseCategories: s.expenseCategories,
+    vendorCategories: s.vendorCategories,
+    guestTags: s.guestTags,
+    mealOptions: s.mealOptions,
+    partyRoles: s.partyRoles,
+    accessCode: s.accessCode,
+    activated: s.activated,
+  };
+}

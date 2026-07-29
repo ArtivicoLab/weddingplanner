@@ -1,0 +1,364 @@
+// The wedding calendar — a plain month grid where each day cell shows a dot
+// for any checklist task due that day (colored by priority), plus a distinct
+// marker on the wedding day itself. A real simplification from the old Event
+// Planner's multi-day event-bar Gantt view (see lib/calendarLayout.ts, kept
+// but unused here for now) — Phase 1 has no multi-day items to lay out.
+import { useMemo, useState } from "react";
+import { useTasks } from "../../stores/useTasks";
+import { useSettings } from "../../stores/useSettings";
+import { useAppointments } from "../../stores/useAppointments";
+import { useCalendarEntries } from "../../stores/useCalendarEntries";
+import { TaskSheet } from "../tasks/TaskSheet";
+import { Checkbox } from "../../components/Checkbox";
+import { EmptyState } from "../../components/EmptyState";
+import { IconChevronLeft, IconChevron, IconPlus, IconWedding, IconAppointments } from "../../components/icons";
+import {
+  addMonthsISO,
+  dayNum,
+  fromISO,
+  format,
+  inSameMonth,
+  isTodayISO,
+  isValidISO,
+  monthGridISO,
+  monthTitle,
+  todayISO,
+  weekdayShort,
+  daysBetween,
+  dueLabel,
+} from "../../lib/dates";
+import { PRIORITY_COLOR, PRIORITY_LABEL } from "../../lib/ui";
+import { PRIORITIES, type Task } from "../../lib/types";
+
+// Distinct dot colors for the two extra date sources this screen overlays on
+// top of task-priority dots — reusing existing tokens rather than inventing
+// new ones (accent-2 is already used elsewhere as a general "secondary"
+// fill; cat-teal is an existing pastel not otherwise used by the priority
+// ramp or the wedding-day marker).
+const APPOINTMENT_DOT_COLOR = "var(--accent-2)";
+const CALENDAR_ENTRY_DOT_COLOR = "var(--cat-teal)";
+
+function isWeekendISO(iso: string): boolean {
+  const d = fromISO(iso).getDay();
+  return d === 0 || d === 6;
+}
+
+export function CalendarScreen() {
+  const { items: tasks } = useTasks();
+  const { weekStart, weddingDate } = useSettings();
+  const { items: appointments } = useAppointments();
+  const { items: calendarEntries, add: addCalendarEntry, update: updateCalendarEntry, remove: removeCalendarEntry } = useCalendarEntries();
+
+  const [anchor, setAnchor] = useState(todayISO());
+  const [addOpen, setAddOpen] = useState(false);
+  const [addDueDate, setAddDueDate] = useState<string | null>(null);
+
+  const today = todayISO();
+  const hasWeddingDate = !!weddingDate && isValidISO(weddingDate);
+  const gridDates = useMemo(() => monthGridISO(anchor, weekStart), [anchor, weekStart]);
+  const weekdayLabels = useMemo(
+    () => gridDates.slice(0, 7).map((d) => ({ label: weekdayShort(d), wknd: isWeekendISO(d) })),
+    [gridDates]
+  );
+
+  const tasksByDate = useMemo(() => {
+    const m = new Map<string, Task[]>();
+    for (const t of tasks) {
+      if (!t.dueDate || t.status === "Cancelled") continue;
+      if (!m.has(t.dueDate)) m.set(t.dueDate, []);
+      m.get(t.dueDate)!.push(t);
+    }
+    return m;
+  }, [tasks]);
+
+  const appointmentDatesSet = useMemo(() => {
+    const s = new Set<string>();
+    for (const a of appointments) {
+      if (a.date) s.add(a.date);
+    }
+    return s;
+  }, [appointments]);
+
+  const calendarEntryDatesSet = useMemo(() => {
+    const s = new Set<string>();
+    for (const c of calendarEntries) {
+      if (c.dueDate) s.add(c.dueDate);
+    }
+    return s;
+  }, [calendarEntries]);
+
+  const monthStart = gridDates.find((d) => inSameMonth(d, anchor)) ?? anchor;
+  const monthEnd = [...gridDates].reverse().find((d) => inSameMonth(d, anchor)) ?? anchor;
+
+  const monthTasks = useMemo(
+    () =>
+      tasks
+        .filter((t) => t.dueDate && t.dueDate >= monthStart && t.dueDate <= monthEnd)
+        .sort((a, b) => (a.dueDate < b.dueDate ? -1 : a.dueDate > b.dueDate ? 1 : 0)),
+    [tasks, monthStart, monthEnd]
+  );
+
+  function openAddOn(date: string) {
+    setAddDueDate(date);
+    setAddOpen(true);
+  }
+
+  return (
+    <div>
+      <div style={{ display: "flex", alignItems: "center", gap: 16, flexWrap: "wrap", marginBottom: 6 }}>
+        <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
+          <button className="icon-btn" aria-label="Previous month" onClick={() => setAnchor(addMonthsISO(anchor, -1))}>
+            <IconChevronLeft width={15} height={15} />
+          </button>
+          <button className="chip" onClick={() => setAnchor(todayISO())}>
+            Today
+          </button>
+          <button className="icon-btn" aria-label="Next month" onClick={() => setAnchor(addMonthsISO(anchor, 1))}>
+            <IconChevron width={15} height={15} />
+          </button>
+        </div>
+        <h1 className="page-title" style={{ marginBottom: 0, marginLeft: 6 }}>{monthTitle(anchor)}</h1>
+        <span className="muted fs-13">
+          {monthTasks.length} task{monthTasks.length === 1 ? "" : "s"} due this month
+        </span>
+        <button
+          className="btn btn--primary btn--auto"
+          style={{ marginLeft: "auto" }}
+          data-tour="cal-add"
+          onClick={() => {
+            setAddDueDate(null);
+            setAddOpen(true);
+          }}
+        >
+          <IconPlus width={16} height={16} /> Add Task
+        </button>
+      </div>
+
+      <div className="cal-legend-row">
+        <p className="fs-13 muted" style={{ margin: 0 }}>
+          Tap any day to add a task due that day. Today's cell and the wedding day are both highlighted.
+        </p>
+        <div className="legend-line" data-tour="cal-legend">
+          <span>Dot color means priority</span>
+          {PRIORITIES.map((p) => (
+            <span key={p} className="dotchip">
+              <span className="dotchip__dot" style={{ background: PRIORITY_COLOR[p] }} />
+              {PRIORITY_LABEL[p]}
+            </span>
+          ))}
+          {hasWeddingDate && (
+            <span className="dotchip">
+              <IconWedding size={11} style={{ color: "var(--accent)" }} />
+              Wedding day
+            </span>
+          )}
+          <span className="dotchip">
+            <span className="dotchip__dot" style={{ background: APPOINTMENT_DOT_COLOR }} />
+            Appointment
+          </span>
+          <span className="dotchip">
+            <span className="dotchip__dot" style={{ background: CALENDAR_ENTRY_DOT_COLOR }} />
+            Extra entry
+          </span>
+        </div>
+      </div>
+
+      <div className="cal-layout">
+        <section className="card month-card" data-tour="cal-grid">
+          <div className="month-card__scroll">
+            <div className="month-card__inner">
+              <div className="calgrid">
+                <div className="calgrid__head">
+                  {weekdayLabels.map((wd, i) => (
+                    <div key={i} className={`calgrid__weekday${wd.wknd ? " calgrid__weekday--wknd" : ""}`}>
+                      {wd.label}
+                    </div>
+                  ))}
+                </div>
+                <div className="calgrid__body">
+                  {gridDates.map((d) => {
+                    const isToday = isTodayISO(d, today);
+                    const isWeddingDay = hasWeddingDate && d === weddingDate;
+                    const dayTasks = tasksByDate.get(d) ?? [];
+                    const hasMarkers = dayTasks.length > 0 || appointmentDatesSet.has(d) || calendarEntryDatesSet.has(d);
+                    return (
+                      <button
+                        key={d}
+                        type="button"
+                        className={`calcell${!inSameMonth(d, anchor) ? " calcell--out" : ""}${
+                          isWeekendISO(d) ? " calcell--wknd" : ""
+                        }${isToday ? " calcell--today" : ""}`}
+                        aria-label={`${format(fromISO(d), "MMMM d")}${isWeddingDay ? ", wedding day" : ""}`}
+                        onClick={() => openAddOn(d)}
+                      >
+                        <span className="calcell__num">{dayNum(d)}</span>
+                        {isToday && <span className="calcell--today__label">Today</span>}
+                        {isWeddingDay ? (
+                          <span className="calcell__wedding" aria-hidden>
+                            <IconWedding size={12} />
+                          </span>
+                        ) : (
+                          hasMarkers && (
+                            <span className="calcell__dots" aria-hidden>
+                              {dayTasks.slice(0, 3).map((t) => (
+                                <span key={t.id} className="calcell__dot" style={{ background: PRIORITY_COLOR[t.priority] }} />
+                              ))}
+                              {appointmentDatesSet.has(d) && (
+                                <span className="calcell__dot" style={{ background: APPOINTMENT_DOT_COLOR }} />
+                              )}
+                              {calendarEntryDatesSet.has(d) && (
+                                <span className="calcell__dot" style={{ background: CALENDAR_ENTRY_DOT_COLOR }} />
+                              )}
+                            </span>
+                          )
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+          </div>
+          {/* Static edge cue (not tied to scroll position) hinting the grid
+              scrolls horizontally on narrow screens — reuses the same
+              right-pointing chevron the "next month" control above already
+              uses. CSS hides it once the viewport is wide enough that
+              .month-card__inner's 630px never needs to scroll. */}
+          <span className="month-card__hint" aria-hidden="true">
+            <IconChevron width={13} height={13} />
+          </span>
+        </section>
+
+        <aside className="rail">
+          <div className="card rail-card">
+            <div className="section-title">This month</div>
+            <div className="month-stats">
+              <div className="mstat">
+                <div className="mstat__v">{monthTasks.length}</div>
+                <div className="mstat__k">tasks due</div>
+              </div>
+              <div className="mstat">
+                <div className="mstat__v">{monthTasks.filter((t) => t.status === "Complete").length}</div>
+                <div className="mstat__k">completed</div>
+              </div>
+              <div className="mstat">
+                <div className="mstat__v">{hasWeddingDate && weddingDate >= monthStart && weddingDate <= monthEnd ? 1 : 0}</div>
+                <div className="mstat__k">wedding day</div>
+              </div>
+            </div>
+          </div>
+
+          {monthTasks.length > 0 && (
+            <div className="card rail-card">
+              <div className="section-title">Agenda</div>
+              <div className="list">
+                {monthTasks.map((t) => (
+                  <button
+                    key={t.id}
+                    className="agenda__row"
+                    onClick={() => openAddOn(t.dueDate)}
+                    style={{ width: "100%", border: "none", background: "none", textAlign: "left" }}
+                  >
+                    <span className="ring" style={{ borderColor: PRIORITY_COLOR[t.priority] }} />
+                    <span className="list__body">
+                      <span className="list__title">{t.task || "Untitled task"}</span>
+                      <span className="list__sub">{format(fromISO(t.dueDate), "MMM d")}</span>
+                    </span>
+                    <span className="duelabel">{dueLabel(t.dueDate, today)}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
+          <div className="card rail-card">
+            <p className="fs-13 muted" style={{ lineHeight: 1.55 }}>
+              {hasWeddingDate ? (
+                <>
+                  {daysBetween(today, weddingDate) >= 0 ? (
+                    <>Your wedding is in <b className="txt-strong">{daysBetween(today, weddingDate)} day{daysBetween(today, weddingDate) === 1 ? "" : "s"}</b>.</>
+                  ) : (
+                    <>Congratulations on your wedding!</>
+                  )}
+                </>
+              ) : (
+                "Set your wedding date on the Wedding screen to see a countdown here."
+              )}
+            </p>
+          </div>
+        </aside>
+      </div>
+
+      <div className="section-title">Extra Entries</div>
+      <div className="card" data-tour="cal-extra-entries">
+        {calendarEntries.length === 0 ? (
+          <EmptyState
+            icon={<IconAppointments size={24} />}
+            title="No extra entries yet"
+            sub="Ad-hoc personal reminders that aren't wedding tasks — a dentist appointment, a grocery run — show up here and on the calendar above."
+          />
+        ) : (
+          <div className="calentry-grid">
+            {[...calendarEntries]
+              .sort((a, b) => (a.dueDate || "").localeCompare(b.dueDate || ""))
+              .map((c) => (
+                <div key={c.id} className="calentry-card">
+                  <Checkbox checked={c.done} onChange={() => updateCalendarEntry(c.id, { done: !c.done })} label={`Mark ${c.title || "entry"} done`} />
+                  <span className="calentry-card__body">
+                    <span className="calentry-card__title" style={c.done ? { textDecoration: "line-through", opacity: 0.6 } : undefined}>
+                      {c.title || "Untitled entry"}
+                    </span>
+                    {c.dueDate && isValidISO(c.dueDate) && (
+                      <span className="calentry-card__date">{format(fromISO(c.dueDate), "MMM d, yyyy")}</span>
+                    )}
+                  </span>
+                  <button className="calentry-remove" aria-label={`Remove ${c.title || "entry"}`} onClick={() => removeCalendarEntry(c.id)}>
+                    Remove
+                  </button>
+                </div>
+              ))}
+          </div>
+        )}
+        <AddCalendarEntryRow onAdd={(title, dueDate) => addCalendarEntry({ title, dueDate, done: false })} />
+      </div>
+
+      <TaskSheet open={addOpen} taskId={null} initialDueDate={addDueDate ?? undefined} onClose={() => setAddOpen(false)} />
+    </div>
+  );
+}
+
+// Simple inline add-row for a CalendarEntry — same pattern as BudgetScreen's
+// AddContributorRow: a text input + date input + "Add" button, no sheet.
+function AddCalendarEntryRow({ onAdd }: { onAdd: (title: string, dueDate: string) => void }) {
+  const [title, setTitle] = useState("");
+  const [dueDate, setDueDate] = useState("");
+
+  function submit() {
+    if (!title.trim()) return;
+    onAdd(title.trim(), dueDate);
+    setTitle("");
+    setDueDate("");
+  }
+
+  return (
+    <div className="caladd-row">
+      <div className="field" style={{ marginBottom: 0 }}>
+        <label className="field__label" htmlFor="cal-entry-title">Title</label>
+        <input
+          id="cal-entry-title"
+          className="input"
+          placeholder="e.g. Dentist Appointment"
+          value={title}
+          onChange={(e) => setTitle(e.target.value)}
+        />
+      </div>
+      <div className="field" style={{ marginBottom: 0 }}>
+        <label className="field__label" htmlFor="cal-entry-date">Date</label>
+        <input id="cal-entry-date" type="date" className="input" value={dueDate} onChange={(e) => setDueDate(e.target.value)} />
+      </div>
+      <button className="btn btn--primary btn--auto" style={{ flex: "none", alignSelf: "flex-end" }} onClick={submit} disabled={!title.trim()}>
+        <IconPlus size={16} /> Add
+      </button>
+    </div>
+  );
+}

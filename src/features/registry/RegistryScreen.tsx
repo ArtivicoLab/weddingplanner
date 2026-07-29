@@ -1,0 +1,134 @@
+// Wedding Registry: the pre-wedding wish list. A flat, filterable list (no
+// grouping needed — there's no natural category axis like Vendors' category)
+// plus a stat row (items / total value / purchased count). Follows the same
+// list-of-cards + BottomSheet CRUD pattern as VendorsScreen/VendorSheet.
+import { useMemo, useState } from "react";
+import { EmptyState } from "../../components/EmptyState";
+import { Chip, ChipRow } from "../../components/Chip";
+import { PageTourButton } from "../../components/PageTourButton";
+import { IconPlus } from "../../components/icons";
+import { useRegistry } from "../../stores/useRegistry";
+import { useSettings } from "../../stores/useSettings";
+import { onActivateKey } from "../../lib/a11y";
+import { money } from "../../lib/ui";
+import { REGISTRY_STATUSES, type RegistryItem, type RegistryStatus } from "../../lib/types";
+import { RegistrySheet } from "./RegistrySheet";
+
+function statusLabel(s: string): string {
+  return s.replace(/([a-z])([A-Z])/g, "$1 $2");
+}
+
+export function RegistryScreen() {
+  const { items } = useRegistry();
+  const { currency } = useSettings();
+
+  const [statusFilter, setStatusFilter] = useState<RegistryStatus | "">("");
+  const [sheetOpen, setSheetOpen] = useState(false);
+  const [editId, setEditId] = useState<string | null>(null);
+
+  const totalValue = useMemo(() => items.reduce((a, i) => a + (i.price || 0), 0), [items]);
+  const purchasedCount = useMemo(() => items.filter((i) => i.status === "Purchased").length, [items]);
+
+  const filtered = useMemo(
+    () => (statusFilter ? items.filter((i) => i.status === statusFilter) : items),
+    [items, statusFilter]
+  );
+
+  function openAdd() {
+    setEditId(null);
+    setSheetOpen(true);
+  }
+  function openEdit(id: string) {
+    setEditId(id);
+    setSheetOpen(true);
+  }
+
+  return (
+    <div>
+      <div className="spread" style={{ alignItems: "flex-start", gap: 12, marginBottom: "var(--sp-4)" }}>
+        <div>
+          <h1 className="page-title" style={{ marginBottom: 4 }}>Registry</h1>
+          <p className="page-sub" style={{ marginBottom: 0 }}>Everything on your wish list, and who's bought what.</p>
+        </div>
+        <PageTourButton />
+      </div>
+
+      {items.length === 0 ? (
+        <EmptyState
+          icon={<img src="/decor/sticker-gift.webp" alt="" width={36} style={{ objectFit: "contain" }} />}
+          title="No registry items yet"
+          sub="Add something you'd love to receive to start your wish list."
+        >
+          <button className="btn btn--primary btn--auto" onClick={openAdd}>
+            <IconPlus size={16} /> Add your first item
+          </button>
+        </EmptyState>
+      ) : (
+        <>
+          <div className="stat-row" style={{ marginBottom: "var(--sp-4)" }} data-tour="registry-stats">
+            <div className="card stat">
+              <div className="k">Items</div>
+              <div className="v">{items.length}</div>
+            </div>
+            <div className="card stat">
+              <div className="k">Total value</div>
+              <div className="v">{money(totalValue, currency)}</div>
+            </div>
+            <div className="card stat">
+              <div className="k">Purchased</div>
+              <div className="v">{purchasedCount}</div>
+            </div>
+          </div>
+
+          <div style={{ display: "flex", gap: 12, marginBottom: "var(--sp-4)", flexWrap: "wrap" }}>
+            <button className="btn btn--primary btn--auto" data-tour="registry-add" onClick={openAdd}>
+              <IconPlus size={16} /> Add Item
+            </button>
+          </div>
+
+          <div className="field">
+            <div className="field__label">Status</div>
+            <ChipRow>
+              <Chip active={!statusFilter} onClick={() => setStatusFilter("")}>All</Chip>
+              {REGISTRY_STATUSES.map((s) => (
+                <Chip key={s} active={statusFilter === s} onClick={() => setStatusFilter((f) => (f === s ? "" : s))}>
+                  {statusLabel(s)}
+                </Chip>
+              ))}
+            </ChipRow>
+          </div>
+
+          {filtered.length === 0 ? (
+            <div className="card" style={{ textAlign: "center" }}>
+              <p className="muted" style={{ margin: 0 }}>No items match this filter.</p>
+            </div>
+          ) : (
+            <div className="taskgroup__card" data-tour="registry-list">
+              {filtered.map((i) => (
+                <RegistryRow key={i.id} item={i} currency={currency} onOpen={() => openEdit(i.id)} />
+              ))}
+            </div>
+          )}
+        </>
+      )}
+
+      <RegistrySheet open={sheetOpen} itemId={editId} onClose={() => setSheetOpen(false)} />
+    </div>
+  );
+}
+
+function RegistryRow({ item, currency, onOpen }: { item: RegistryItem; currency: string; onOpen: () => void }) {
+  return (
+    <div className="task" role="button" tabIndex={0} style={{ cursor: "pointer" }} onClick={onOpen} onKeyDown={onActivateKey(onOpen)}>
+      <span className="task__body">
+        <span className="task__title">{item.item || "Untitled item"}</span>
+        <span className="task__meta">
+          <span className="pill" style={{ background: "var(--surface-2)", color: "var(--muted)" }}>{statusLabel(item.status)}</span>
+          {item.store && <span className="muted fs-13">{item.store}</span>}
+          {item.purchasedBy && <span className="muted fs-13">Bought by {item.purchasedBy}</span>}
+        </span>
+      </span>
+      {item.price > 0 && <span style={{ fontWeight: 700, flex: "none" }}>{money(item.price, currency)}</span>}
+    </div>
+  );
+}
