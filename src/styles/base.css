@@ -1766,12 +1766,17 @@ img { max-width: 100%; display: block; }
     padding: 8px;
   }
   .wcd__colon { display: none; }
+  /* The orbit radius (74/102px around the numeral) needs desktop breathing
+     room — on a phone the glints swing over the couple-name label and past
+     the card edge, reading as a stray floating dot, so no orbits here. */
+  .wcd__orbit { display: none; }
   .wcd__cell { min-width: 0; padding: 10px 4px 7px; }
   .wcd__cellnum { font-size: clamp(24px, 7.2vw, 34px); }
   .wcd__cellnum--ms {
     width: auto;
     text-align: center;
-    font-size: clamp(20px, 6vw, 28px);
+    letter-spacing: -0.02em;
+    font-size: clamp(16px, 5.6vw, 26px);
   }
 }
 .wcd__cell {
