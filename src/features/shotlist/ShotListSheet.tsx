@@ -2,6 +2,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { BottomSheet } from "../../components/BottomSheet";
 import { Checkbox } from "../../components/Checkbox";
+import { ImageUrlField } from "../../components/ImageUrlField";
 import { useShotList } from "../../stores/useShotList";
 import { confirmDialog } from "../../stores/useConfirm";
 import { useToast } from "../../stores/useToast";
@@ -113,17 +114,7 @@ export function ShotListSheet({ open, itemId, onClose }: Props) {
         </select>
       </div>
 
-      <div className="field">
-        <label className="field__label" htmlFor="shot-photo">Inspiration photo (link)</label>
-        <input
-          id="shot-photo"
-          className="input"
-          type="url"
-          value={photoUrl}
-          onChange={(e) => setPhotoUrl(e.target.value)}
-          placeholder="https://…"
-        />
-      </div>
+      <ImageUrlField id="shot-photo" label="Inspiration photo (link)" value={photoUrl} onChange={setPhotoUrl} />
 
       <div className="field" style={{ display: "flex", alignItems: "center", gap: 10 }}>
         <Checkbox checked={captured} onChange={() => setCaptured((v) => !v)} label="Mark as captured" />

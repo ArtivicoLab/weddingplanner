@@ -299,8 +299,14 @@ have to re-discover why they're missing:
   party roles) are per-device; only the actual data rows are shared via the Sheet.
 - Google Sheets sync is fully implemented but not connected — no `.env` yet (see
   CLAUDE.md's "What this is" section for the connection steps).
-- Moodboard images are external URLs only — this is a static, no-backend app with
-  no upload pipeline.
+- Every photo-URL field (Moodboard, Decor, Flowers, Attire, Shot List, Venue
+  Comparison) accepts a pasted external URL OR a device photo uploaded straight
+  to the couple's own connected Google Drive (client-side resized/compressed
+  first, capped at 5MB after compression) — see `components/ImageUrlField.tsx`
+  and `lib/google/drive.ts`. The device-upload option only appears once Google
+  is connected; a plain URL always works either way. This is still a static,
+  no-backend app — Drive (not our own server, not the Sheet cell) is where the
+  image bytes actually live.
 
 ## Coverage-check history (why the roadmap looked the way it did along the way)
 Kept for context — later sessions can skip this if the "Status" section above

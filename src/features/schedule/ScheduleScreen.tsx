@@ -6,6 +6,7 @@
 import { useMemo, useState } from "react";
 import { EmptyState } from "../../components/EmptyState";
 import { Chip, ChipRow } from "../../components/Chip";
+import { FilterPanel } from "../../components/FilterPanel";
 import { PageTourButton } from "../../components/PageTourButton";
 import { Segmented } from "../../components/Segmented";
 import { IconSchedule, IconPlus } from "../../components/icons";
@@ -66,18 +67,20 @@ export function ScheduleScreen() {
         />
       </div>
 
-      <div className="field" data-tour="schedule-filters">
-        <div className="field__label">Occasion</div>
-        <ChipRow>
-          <Chip active={occasionFilter === "__all"} onClick={() => setOccasionFilter("__all")}>All</Chip>
-          <Chip active={occasionFilter === ""} onClick={() => setOccasionFilter((f) => (f === "" ? "__all" : ""))}>General</Chip>
-          {OCCASIONS.map((o) => (
-            <Chip key={o} active={occasionFilter === o} onClick={() => setOccasionFilter((f) => (f === o ? "__all" : o))}>
-              {OCCASION_LABEL[o]}
-            </Chip>
-          ))}
-        </ChipRow>
-      </div>
+      <FilterPanel activeCount={occasionFilter !== "__all" ? 1 : 0} dataTour="schedule-filters">
+        <div className="field" style={{ marginBottom: 0 }}>
+          <div className="field__label">Occasion</div>
+          <ChipRow>
+            <Chip active={occasionFilter === "__all"} onClick={() => setOccasionFilter("__all")}>All</Chip>
+            <Chip active={occasionFilter === ""} onClick={() => setOccasionFilter((f) => (f === "" ? "__all" : ""))}>General</Chip>
+            {OCCASIONS.map((o) => (
+              <Chip key={o} active={occasionFilter === o} onClick={() => setOccasionFilter((f) => (f === o ? "__all" : o))}>
+                {OCCASION_LABEL[o]}
+              </Chip>
+            ))}
+          </ChipRow>
+        </div>
+      </FilterPanel>
 
       <div style={{ display: "flex", gap: 12, marginBottom: "var(--sp-4)", flexWrap: "wrap" }}>
         <button className="btn btn--primary btn--auto" data-tour="schedule-add" onClick={openAdd}>

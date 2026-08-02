@@ -11,7 +11,7 @@ import { Checkbox } from "../../components/Checkbox";
 import { PageTourButton } from "../../components/PageTourButton";
 import { BottomSheet } from "../../components/BottomSheet";
 import { Segmented } from "../../components/Segmented";
-import { IconGuests, IconPlus, IconSeat, IconSearch } from "../../components/icons";
+import { IconGuests, IconPlus, IconSeat, IconSearch, IconUpload } from "../../components/icons";
 import { useGuests } from "../../stores/useGuests";
 import { useRooms } from "../../stores/useRooms";
 import { useToast } from "../../stores/useToast";
@@ -19,6 +19,7 @@ import { onActivateKey } from "../../lib/a11y";
 import { hashColor, initials, PICKABLE_CATEGORY_COLORS, RSVP_COLOR, RSVP_LABEL } from "../../lib/ui";
 import type { Guest, Room } from "../../lib/types";
 import { GuestSheet } from "./GuestSheet";
+import { GuestCsvImportSheet } from "./GuestCsvImportSheet";
 
 type SeatingOccasion = "Reception" | "Rehearsal";
 
@@ -30,7 +31,7 @@ function seatIndexField(occasion: SeatingOccasion): "receptionSeatIndex" | "rehe
 }
 
 export function GuestsScreen() {
-  const { items: guests, update: updateGuest } = useGuests();
+  const { items: guests, add: addGuest, update: updateGuest } = useGuests();
   const { items: rooms } = useRooms();
   const { show: showToast } = useToast();
 
@@ -39,6 +40,7 @@ export function GuestsScreen() {
   const [sheetOpen, setSheetOpen] = useState(false);
   const [editId, setEditId] = useState<string | null>(null);
   const [assignGuestId, setAssignGuestId] = useState<string | null>(null);
+  const [csvImportOpen, setCsvImportOpen] = useState(false);
 
   const roomIdKey = roomIdField(occasion);
   const seatIndexKey = seatIndexField(occasion);
@@ -96,11 +98,16 @@ export function GuestsScreen() {
         <EmptyState
           icon={<IconGuests size={28} />}
           title="No guests yet"
-          sub="Add guests and track RSVPs, meal preferences, and who's invited to what."
+          sub="Have a guest list with dozens or hundreds of names already? Import it as a CSV instead of typing each one in by hand."
         >
-          <button className="btn btn--primary btn--auto" onClick={openAdd}>
-            <IconPlus size={16} /> Add your first guest
-          </button>
+          <div style={{ display: "flex", gap: 8, flexWrap: "wrap", justifyContent: "center" }}>
+            <button className="btn btn--primary btn--auto" data-tour="guests-import" onClick={() => setCsvImportOpen(true)}>
+              <IconUpload size={16} /> Import from CSV
+            </button>
+            <button className="btn btn--ghost btn--auto" onClick={openAdd}>
+              <IconPlus size={16} /> Add one guest
+            </button>
+          </div>
         </EmptyState>
       ) : (
         <>
@@ -149,6 +156,9 @@ export function GuestsScreen() {
             </div>
             <button className="btn btn--primary btn--auto" data-tour="guests-add" onClick={openAdd}>
               <IconPlus size={16} /> Add Guest
+            </button>
+            <button className="btn btn--ghost btn--auto" data-tour="guests-import" onClick={() => setCsvImportOpen(true)}>
+              <IconUpload size={16} /> Import CSV
             </button>
           </div>
 
@@ -215,6 +225,29 @@ export function GuestsScreen() {
         open={sheetOpen}
         guestId={editId}
         onClose={() => setSheetOpen(false)}
+      />
+
+      <GuestCsvImportSheet
+        open={csvImportOpen}
+        onImport={(rows) => {
+          for (const r of rows) {
+            addGuest({
+              name: r.name,
+              ...(r.email ? { email: r.email } : {}),
+              ...(r.phone ? { phone: r.phone } : {}),
+              ...(r.rsvp ? { rsvp: r.rsvp } : {}),
+              ...(r.mealPreference ? { mealPreference: r.mealPreference } : {}),
+              ...(r.guestTag ? { guestTag: r.guestTag } : {}),
+              ...(r.notes ? { notes: r.notes } : {}),
+              ...(r.isChild !== undefined ? { isChild: r.isChild } : {}),
+            });
+          }
+          setCsvImportOpen(false);
+          showToast({
+            message: `Imported ${rows.length} guest${rows.length === 1 ? "" : "s"} — head to Seating to assign tables.`,
+          });
+        }}
+        onClose={() => setCsvImportOpen(false)}
       />
 
       <AssignSeatSheet

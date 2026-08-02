@@ -51,6 +51,7 @@ interface SettingsState extends Settings {
   loaded: boolean;
   load: () => Promise<void>;
   update: (patch: Partial<Settings>) => void;
+  applyDemoProfile: (patch: Partial<Settings>) => void;
 }
 
 function applyTheme(theme: Settings["theme"]) {
@@ -73,6 +74,10 @@ export const useSettings = create<SettingsState>((set, get) => ({
     set(patch);
     void setKV(KEY, next);
   },
+  // In-memory only — no setKV call — so demo mode's wedding profile never
+  // overwrites the buyer's real saved Settings. Mirrors how the 32 sample
+  // collections show fake data via setAll() without persisting it either.
+  applyDemoProfile: (patch) => set(patch),
 }));
 
 function pickSettings(s: Settings): Settings {

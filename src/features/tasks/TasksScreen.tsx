@@ -6,6 +6,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Chip, ChipRow } from "../../components/Chip";
 import { EmptyState } from "../../components/EmptyState";
+import { FilterPanel } from "../../components/FilterPanel";
 import { PageTourButton } from "../../components/PageTourButton";
 import { IconPlus, IconSearch, IconTasks } from "../../components/icons";
 import { TaskSheet } from "./TaskSheet";
@@ -60,7 +61,9 @@ export function TasksScreen() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const filtersActive = !!statusFilter || !!priorityFilter || occasionFilter !== "__all";
+  const activeFilterCount =
+    (statusFilter ? 1 : 0) + (priorityFilter ? 1 : 0) + (occasionFilter !== "__all" ? 1 : 0);
+  const filtersActive = activeFilterCount > 0;
 
   const filtered = tasks.filter((t) => {
     if (statusFilter && t.status !== statusFilter) return false;
@@ -134,8 +137,7 @@ export function TasksScreen() {
         </div>
       )}
 
-      <div className="card" data-tour="tasks-filters" style={{ marginBottom: "var(--sp-4)" }}>
-        <div className="section-title">Filters</div>
+      <FilterPanel activeCount={activeFilterCount} dataTour="tasks-filters">
         <div className="field" style={{ marginBottom: 12 }}>
           <label className="field__label">Status</label>
           <ChipRow>
@@ -186,7 +188,7 @@ export function TasksScreen() {
             ))}
           </ChipRow>
         </div>
-      </div>
+      </FilterPanel>
 
       {tasks.length === 0 ? (
         <EmptyState

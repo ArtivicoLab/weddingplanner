@@ -1,7 +1,7 @@
 // Hydrate every store from IndexedDB on boot; seed sample data on first run.
 
 import * as db from "../lib/db";
-import { buildSample, type Seed } from "../lib/sample";
+import { buildDemoSettings, buildSample, type Seed } from "../lib/sample";
 import { tryUnlock, type UnlockResult } from "../lib/access";
 import { isDemo, setDemoFlag } from "../lib/demo";
 import { useTasks } from "./useTasks";
@@ -185,6 +185,7 @@ export function loadSampleIntoStores(s: Seed = buildSample()) {
   useEmergencyContacts.getState().setAll(s.emergencyContacts);
   useSpeeches.getState().setAll(s.speeches);
   useFloorPlanElements.getState().setAll(s.floorPlanElements);
+  useSettings.getState().applyDemoProfile(buildDemoSettings());
 }
 
 // Memoize so React StrictMode's double-invoked effect (or any repeat call)
@@ -222,6 +223,10 @@ export async function setDemoMode(on: boolean): Promise<void> {
   if (on) {
     loadSampleIntoStores();
   } else {
+    // Re-read Settings from IndexedDB to undo the in-memory-only demo
+    // profile applyDemoProfile() set above — the buyer's own (possibly
+    // blank) real values were never overwritten there, just shadowed.
+    await useSettings.getState().load();
     await loadStores();
   }
 }
@@ -241,6 +246,11 @@ export async function activate(code: string): Promise<UnlockResult> {
   setDemoFlag(false);
   db.setDbDemoMode(false);
   if (!useSettings.getState().activated) {
+    // Re-read the buyer's real (possibly blank) Settings first — demo mode
+    // may have left an in-memory-only wedding profile applied via
+    // applyDemoProfile(), and update() below persists whatever is in memory,
+    // so skipping this would write the fake demo profile into their account.
+    await useSettings.getState().load();
     await loadStores();
     useSettings.getState().update({ activated: true, accessCode: code.trim().toUpperCase() });
   }

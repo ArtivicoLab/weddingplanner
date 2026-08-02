@@ -4,6 +4,7 @@
 import { useMemo, useState } from "react";
 import { EmptyState } from "../../components/EmptyState";
 import { Chip, ChipRow } from "../../components/Chip";
+import { FilterPanel } from "../../components/FilterPanel";
 import { PageTourButton } from "../../components/PageTourButton";
 import { IconPlus } from "../../components/icons";
 import { useDecor } from "../../stores/useDecor";
@@ -108,17 +109,19 @@ export function DecorScreen() {
             </button>
           </div>
 
-          <div className="field">
-            <div className="field__label">Status</div>
-            <ChipRow>
-              <Chip active={!statusFilter} onClick={() => setStatusFilter("")}>All</Chip>
-              {DECOR_STATUSES.map((s) => (
-                <Chip key={s} active={statusFilter === s} dotColor={STATUS_COLOR[s]} onClick={() => setStatusFilter((f) => (f === s ? "" : s))}>
-                  {STATUS_LABEL[s]}
-                </Chip>
-              ))}
-            </ChipRow>
-          </div>
+          <FilterPanel activeCount={statusFilter ? 1 : 0}>
+            <div className="field" style={{ marginBottom: 0 }}>
+              <div className="field__label">Status</div>
+              <ChipRow>
+                <Chip active={!statusFilter} onClick={() => setStatusFilter("")}>All</Chip>
+                {DECOR_STATUSES.map((s) => (
+                  <Chip key={s} active={statusFilter === s} dotColor={STATUS_COLOR[s]} onClick={() => setStatusFilter((f) => (f === s ? "" : s))}>
+                    {STATUS_LABEL[s]}
+                  </Chip>
+                ))}
+              </ChipRow>
+            </div>
+          </FilterPanel>
 
           {grouped.length === 0 ? (
             <div className="card" style={{ textAlign: "center" }}>

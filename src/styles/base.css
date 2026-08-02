@@ -2,9 +2,10 @@
 
 /* ============================================================
    Wedding Planner — base stylesheet
-   "First Love" identity: warm ivory blush cards, deep wine ink, a serif
-   display face for headings/event names, a rose-red accent with an
-   antique gold secondary. Hand-written CSS, no framework.
+   "Last Dance" identity (current, see tokens.css for the full pass
+   history): warm rounded cards, a terracotta accent with a dusty-plum
+   secondary, a rounded display face for headings/event names, soft
+   ambient shadows. Hand-written CSS, no framework.
    ============================================================ */
 
 * { box-sizing: border-box; }
@@ -196,16 +197,27 @@ img { max-width: 100%; display: block; }
 }
 .liveticker__close:hover { color: var(--accent); }
 
-/* ---------- corner decoration (desktop only) ----------
-   A quiet ambient flourish for all four corners of the content column
+/* ---------- corner decoration ----------
+   A quiet ambient flourish for the corners of the content column
    (owner-supplied art, explicit request: "for the corners of the app").
-   Desktop-only (>=900px): below that the Sidebar disappears and the
-   Appbar/TabBar/LiveTicker claim every corner of a ~390px screen for real
-   controls (brand mark, sync pill, tab targets — .liveticker's own note
-   above documents the bottom-right corner already being contested), so
-   there's no free corner on mobile to float an image without covering
-   something tappable. All four pieces are mirrored/rotated from the SAME
-   one asset instead of shipping four near-duplicate files.
+   All four pieces are mirrored/rotated from the SAME one asset instead of
+   shipping four near-duplicate files.
+
+   All four corners render on desktop (>=900px). On mobile, only the TOP two
+   (tl/tr) do — the bottom two are suppressed there, not the whole thing:
+   .appbar (the mobile top bar) is a normal, non-fixed flow element that sits
+   ABOVE .app__main, not overlapping it, so the top pieces never compete with
+   its brand mark/sync pill for space. The bottom of a mobile screen is a
+   genuinely different situation: .tabbar is position:fixed across the full
+   width, and .liveticker floats on top of THAT near the bottom-right corner
+   (see its own note above) — both real, tappable, always-on-screen chrome
+   with no equivalent on desktop. A bottom corner piece there would render
+   into the padding .app__main already reserves to keep real content clear of
+   the tab bar, i.e. exactly where the opaque .tabbar sits once scrolled to
+   the bottom — pointless at best, a mismatched hard edge at worst. Mobile
+   pieces are also sized down a notch (see --cornerdecor-size below) since
+   130px is a much bigger fraction of a ~390px-wide screen than of a desktop
+   column.
 
    Deliberately position:absolute inside .app__main, NOT position:fixed to
    the viewport — confirmed live (screenshot from a real, taller browser
@@ -237,13 +249,10 @@ img { max-width: 100%; display: block; }
    layer, and negative-z-index children of an IMPLICITLY-promoted layer
    didn't composite correctly here. Forcing an explicit, unambiguous
    stacking context up front fixed it. */
-.cornerdecor { display: none; }
-@media (min-width: 900px) {
-  .cornerdecor { display: block; }
-}
+.cornerdecor { display: block; }
 .cornerdecor__piece {
   position: absolute;
-  width: 130px;
+  width: 92px;
   height: auto;
   opacity: 0.45;
   pointer-events: none;
@@ -254,6 +263,14 @@ img { max-width: 100%; display: block; }
 .cornerdecor__piece--tr { right: 0; top: 0; transform: scaleX(-1); }
 .cornerdecor__piece--br { right: 0; bottom: 0; transform: rotate(180deg); }
 :root[data-theme="dark"] .cornerdecor__piece { opacity: 0.32; }
+/* Bottom corners only exist once there's no fixed .tabbar/.liveticker left
+   to land behind — see the big comment above. */
+@media (max-width: 899px) {
+  .cornerdecor__piece--bl, .cornerdecor__piece--br { display: none; }
+}
+@media (min-width: 900px) {
+  .cornerdecor__piece { width: 130px; }
+}
 
 /* ---------- falling petals (ambient background layer) ----------
    Shapes/palette/motion rationale lives in components/PetalFall.tsx.
@@ -666,7 +683,18 @@ img { max-width: 100%; display: block; }
   color: #fff;
   box-shadow: 0 2px 10px color-mix(in srgb, var(--accent) 16%, transparent);
 }
-.sidebar__item--on:hover { transform: none; }
+/* Must re-assert background/color, not just cancel the translateX:
+   `.sidebar__item:hover`'s plain `--surface-2` background otherwise
+   outranks this rule's own gradient (2 classes vs. 1), which left an
+   already-active item's white text sitting on a plain light surface
+   the instant you hovered it — unreadable. Hovering an active item
+   should just look like the active item, not shift to a different
+   look and back. */
+.sidebar__item--on:hover {
+  background: linear-gradient(90deg, var(--accent), var(--accent-2));
+  color: #fff;
+  transform: none;
+}
 .sidebar__coachbtn { margin: 0 var(--sp-2) var(--sp-2); width: calc(100% - 16px); }
 .sidebar__ico {
   width: 28px;
@@ -675,7 +703,11 @@ img { max-width: 100%; display: block; }
   display: grid;
   place-items: center;
   flex: none;
-  color: var(--ink);
+  /* Fixed dark, not var(--ink): the chip's fill is a --cat-* pastel
+     (nav.tsx), and ink flips to cream in dark mode where the dark-theme
+     pastels are mid-tone — cream-on-pastel drops to ~2:1. Same fix as
+     .seat/.hub-card__ico. */
+  color: #332639;
   box-shadow: 0 2px 5px rgba(74, 58, 74, 0.1);
 }
 .sidebar__badge {
@@ -936,6 +968,49 @@ img { max-width: 100%; display: block; }
   color: #fff;
 }
 .chip--urgent { border-width: 1.5px; }
+
+/* ---------- filter panel: collapsible filter chip groups ---------- */
+.filterpanel {
+  background: var(--surface);
+  border: 1px solid var(--hairline);
+  border-radius: var(--r-card);
+  box-shadow: var(--shadow-sm);
+  margin-bottom: var(--sp-4);
+  overflow: hidden;
+}
+.filterpanel__toggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  background: none;
+  border: none;
+  padding: var(--sp-3) var(--sp-4);
+  font-size: 14px;
+  font-weight: 650;
+  color: var(--ink);
+  cursor: pointer;
+  text-align: left;
+}
+.filterpanel__toggle > svg:last-child { margin-left: auto; color: var(--muted); flex: none; }
+.filterpanel__badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #fff;
+  background: linear-gradient(90deg, var(--accent), var(--accent-2));
+  border-radius: var(--r-pill);
+  padding: 2px 7px;
+}
+.filterpanel__body {
+  padding: 0 var(--sp-4) var(--sp-4);
+  border-top: 1px solid var(--hairline);
+  padding-top: var(--sp-4);
+}
+.filterpanel__body .field:last-child { margin-bottom: 0; }
 
 /* ---------- segmented control ---------- */
 .segmented {
@@ -1370,12 +1445,33 @@ img { max-width: 100%; display: block; }
 .dot-9--accent { background: var(--accent); }
 .dot-9--accent2 { background: var(--accent-2); }
 .stat-row { display: flex; flex-wrap: wrap; gap: var(--sp-3); }
+/* margin-top is a safety net, not the primary spacing mechanism: most
+   screens still space a section by giving its last card an explicit
+   marginBottom (or a .love-divider) before the next .section-title, and
+   this collapses harmlessly against that (adjacent block margins take
+   the larger of the two, not the sum). But several screens' cards were
+   missing that marginBottom entirely, leaving a title sitting flush
+   against the previous card with zero gap — this guarantees a minimum
+   gap everywhere even when a screen forgets. */
 .section-title {
   font-family: var(--font-display);
   font-size: 15px;
   font-weight: 700;
+  margin-top: var(--sp-4);
   margin-bottom: var(--sp-2);
 }
+/* A `.section-title` that's the first child of ITS OWN parent never
+   needs top margin: there's no previous sibling to space away from in
+   that local context (the parent's own padding, or whatever spaces the
+   PARENT from what's above it, already does that job) — and if the
+   parent happens to be a flex row (a `.spread` pairing a title with a
+   button), margin-top wouldn't collapse there anyway and would instead
+   visibly push the title down out of alignment with its sibling button.
+   This is the general form of the same opt-out several screens already
+   wrote by hand (style={{ marginTop: 0 }} on PartnerCard,
+   WeddingDayGuideScreen, HoneymoonScreen/OccasionPlannerScreen's
+   "Overview") — harmless now that it's also the CSS default. */
+.section-title:first-child { margin-top: 0; }
 
 /* ---------- Mobile "More" hub ---------- */
 .hub-grid {
@@ -1405,7 +1501,10 @@ img { max-width: 100%; display: block; }
   border-radius: 14px;
   display: grid;
   place-items: center;
-  color: #fff;
+  /* Dark on the pastel fill, not white — same contrast fix and same
+     fixed-value reasoning as .seat (the fills are the --cat-* pastels,
+     light-to-mid in both themes). */
+  color: #332639;
 }
 .hub-card__label { font-size: 12px; font-weight: 600; }
 .page-title { font-size: 26px; margin-bottom: var(--sp-1); }
@@ -1469,13 +1568,304 @@ img { max-width: 100%; display: block; }
   border-radius: var(--r-input);
   overflow: hidden;
 }
+/* Cancels the app-wide `.stat` tile look (background/border/radius/
+   shadow, promoted lower in this file) back to none: inside the hero
+   these must stay plain strip segments, not individually boxed tiles —
+   see the comment above `.hero .stat-row`. */
 .hero .stat-row > .stat {
   flex: 1 1 150px;
   min-width: 150px;
   padding: 15px 20px;
   border-left: 1px solid var(--hairline);
+  background: none;
+  border-top: none;
+  border-right: none;
+  border-bottom: none;
+  border-radius: 0;
+  box-shadow: none;
 }
 .hero .stat-row > .stat:first-child { border-left: none; }
+
+/* ---------- wedding countdown (components/WeddingCountdown.tsx) ----------
+   The Wedding hero's live millisecond countdown. The days figure carries the
+   theme's pink→lavender gradient signature as clipped text with a slow
+   shimmer sweep; hrs/min/sec sit in soft chip cells with a once-a-second
+   pop on the seconds digit and steps() colon blink (a smooth fade would
+   read as a rendering glitch — a clock's pulse is supposed to be discrete).
+   All width-critical numbers are tabular-nums, and the rolling ms readout
+   gets a fixed ch width, so nothing jitters at 60fps. Motion (shimmer,
+   blink, pop) is stripped under prefers-reduced-motion — the component
+   itself also drops to 1s ticks and hides the ms readout there. */
+.wcd { position: relative; margin-top: 4px; }
+.wcd__days { position: relative; display: flex; align-items: baseline; gap: 14px; flex-wrap: wrap; }
+/* Soft breathing halo behind the giant numeral — same radial-glow language
+   as the Dashboard's accent stat tile (.stat--accent::before). */
+.wcd__days::before {
+  content: "";
+  position: absolute;
+  left: -34px;
+  top: -30px;
+  width: 220px;
+  height: 170px;
+  z-index: 0;
+  pointer-events: none;
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--accent) 26%, transparent), transparent 75%);
+  animation: wcd-halo 4.5s ease-in-out infinite;
+}
+@keyframes wcd-halo {
+  0%, 100% { opacity: 0.55; transform: scale(1); }
+  50% { opacity: 0.95; transform: scale(1.12); }
+}
+.wcd__daysnum {
+  position: relative;
+  z-index: 1;
+  font-family: var(--font-display);
+  font-size: clamp(72px, 20vw, 128px);
+  font-weight: 800;
+  line-height: 0.92;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+  background: linear-gradient(100deg, var(--accent), var(--accent-2), var(--accent));
+  background-size: 200% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: wcd-shimmer 7s linear infinite;
+}
+@keyframes wcd-shimmer {
+  from { background-position: 0% 50%; }
+  to { background-position: 200% 50%; }
+}
+.wcd__dayslabel {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: 24px;
+  color: var(--ink);
+}
+.wcd__dayslabel em {
+  font-style: italic;
+  font-weight: 600;
+  font-size: 15px;
+  color: var(--accent-2);
+}
+/* Two tiny glints orbit the numeral — nested animations compose: the
+   wrapper rotates (orbit), the dot inside twinkles on its own shorter
+   period. a/b differ in radius, direction, and BOTH periods, so their
+   relative positions drift forever instead of settling into a pattern.
+   Anchored to the halo's fixed center, not the numeral glyphs (whose
+   width changes with digit count). */
+.wcd__orbit {
+  position: absolute;
+  left: 76px;
+  top: 55px;
+  width: 0;
+  height: 0;
+  z-index: 0;
+  pointer-events: none;
+  animation: wcd-orbit 6.3s linear infinite;
+}
+.wcd__orbit--b { animation-duration: 9.7s; animation-direction: reverse; }
+.wcd__glint {
+  position: absolute;
+  left: 74px;
+  top: 0;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: radial-gradient(circle, #fff 0%, var(--accent) 55%, transparent 75%);
+  box-shadow: 0 0 12px 2px color-mix(in srgb, var(--accent) 55%, transparent);
+  animation: wcd-twinkle 2.3s ease-in-out infinite;
+}
+.wcd__orbit--b .wcd__glint { left: 102px; }
+.wcd__glint--lav {
+  background: radial-gradient(circle, #fff 0%, var(--accent-2) 55%, transparent 75%);
+  box-shadow: 0 0 12px 2px color-mix(in srgb, var(--accent-2) 55%, transparent);
+  animation-duration: 3.1s;
+}
+@keyframes wcd-orbit { to { transform: rotate(360deg); } }
+@keyframes wcd-twinkle {
+  0%, 100% { opacity: 0.3; transform: scale(0.65); }
+  50% { opacity: 1; transform: scale(1.2); }
+}
+/* The clock strip: one glass band, cells divided by soft colons, with a
+   slow glass-reflection sweep passing across it (::after). */
+.wcd__clock {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  align-items: stretch;
+  gap: 8px;
+  margin-top: 18px;
+  padding: 10px 12px;
+  border-radius: 20px;
+  flex-wrap: wrap;
+  overflow: hidden;
+  background: color-mix(in srgb, var(--surface) 55%, transparent);
+  border: 1px solid color-mix(in srgb, var(--accent) 18%, var(--hairline));
+  box-shadow: var(--shadow-sm);
+}
+.wcd__clock::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  background: linear-gradient(115deg, transparent 42%, rgba(255, 255, 255, 0.32) 50%, transparent 58%);
+  background-size: 250% 100%;
+  animation: wcd-sweep 5.4s ease-in-out infinite;
+}
+@keyframes wcd-sweep {
+  0% { background-position: 130% 0; }
+  60%, 100% { background-position: -140% 0; }
+}
+/* Wide screens: the countdown spreads into a two-side composition — days
+   numeral anchored left, the clock strip growing to claim the rest of the
+   band (cells flex evenly), everything vertically centered. Without this
+   the desktop band is one tall column hugging the left edge with a field
+   of empty gradient to its right. */
+@media (min-width: 900px) {
+  .wcd {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--sp-8);
+  }
+  .wcd__clock {
+    margin-top: 0;
+    flex: 1;
+    max-width: 780px;
+    gap: 12px;
+    padding: 14px 16px;
+  }
+  .wcd__cell {
+    flex: 1 1 0;
+    min-width: 0;
+    padding: 18px 12px 14px;
+  }
+  .wcd__cellnum { font-size: 60px; }
+  .wcd__cellnum--ms { font-size: 48px; }
+  .wcd__celllabel { font-size: 12px; }
+  .wcd__colon { font-size: 44px; }
+  .wcd__burst { left: 55%; top: 50%; }
+}
+/* Narrow screens: flex-wrap turned the strip into a lopsided 2x2 with
+   orphaned colons floating between rows. Instead: one even row of four
+   cells, colons dropped (the cell labels already say what each number is),
+   sized so all four genuinely fit a ~390px screen. */
+@media (max-width: 899px) {
+  .wcd__clock {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 6px;
+    width: 100%;
+    padding: 8px;
+  }
+  .wcd__colon { display: none; }
+  .wcd__cell { min-width: 0; padding: 10px 4px 7px; }
+  .wcd__cellnum { font-size: clamp(24px, 7.2vw, 34px); }
+  .wcd__cellnum--ms {
+    width: auto;
+    text-align: center;
+    font-size: clamp(20px, 6vw, 28px);
+  }
+}
+.wcd__cell {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  min-width: clamp(64px, 17vw, 92px);
+  padding: 10px 12px 8px;
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--surface) 80%, transparent);
+  border: 1px solid var(--hairline);
+}
+.wcd__cell--ms {
+  background: linear-gradient(150deg, color-mix(in srgb, var(--accent-2-soft) 80%, transparent), color-mix(in srgb, var(--surface) 60%, transparent));
+  border-color: color-mix(in srgb, var(--accent-2) 35%, var(--hairline));
+}
+.wcd__cellnum {
+  font-family: var(--font-display);
+  font-size: clamp(34px, 9vw, 48px);
+  font-weight: 800;
+  line-height: 1.05;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+}
+.wcd__cellnum--pop { animation: wcd-pop 300ms var(--ease); }
+@keyframes wcd-pop {
+  from { transform: scale(1.18); color: var(--accent-text); }
+  to { transform: scale(1); }
+}
+.wcd__cellnum--ms {
+  color: var(--accent-2);
+  font-size: clamp(28px, 7.5vw, 40px);
+  width: 4ch;
+  text-align: left;
+}
+.wcd__celllabel {
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.wcd__colon {
+  align-self: center;
+  font-family: var(--font-display);
+  font-size: clamp(26px, 7vw, 38px);
+  font-weight: 800;
+  color: color-mix(in srgb, var(--accent) 60%, var(--muted));
+  animation: wcd-blink 1s steps(1) infinite;
+}
+@keyframes wcd-blink {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.25; }
+}
+/* ---- minute petal splash ----
+   A one-shot radial burst of 16 pastel petals from the heart of the clock,
+   fired on mount and at every minute rollover (see WeddingCountdown.tsx).
+   forwards fill keeps finished petals at opacity 0 until the next burst
+   remounts fresh ones; overflow stays visible so petals sail past the hero
+   card edge — that spill is what makes it feel alive rather than boxed. */
+.wcd__burst {
+  position: absolute;
+  left: 40%;
+  top: 55%;
+  z-index: 2;
+  pointer-events: none;
+}
+.wcd__petal {
+  position: absolute;
+  left: 0;
+  top: 0;
+  display: block;
+  opacity: 0;
+  animation: wcd-petal-fly 1600ms cubic-bezier(0.16, 0.6, 0.4, 1) forwards;
+}
+@keyframes wcd-petal-fly {
+  0% { transform: translate(0, 0) rotate(0deg) scale(0.3); opacity: 0; }
+  8% { opacity: 1; }
+  70% { transform: translate(var(--dx), var(--dy)) rotate(var(--rot)) scale(1); opacity: 0.95; }
+  /* the tail: gravity takes over, petals sink a little as they fade */
+  100% { transform: translate(var(--dx), calc(var(--dy) + 34px)) rotate(calc(var(--rot) + 24deg)) scale(0.92); opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .wcd__daysnum { animation: none; }
+  .wcd__colon { animation: none; }
+  .wcd__cellnum--pop { animation: none; }
+  .wcd__days::before { animation: none; }
+  .wcd__orbit, .wcd__glint { animation: none; display: none; }
+  .wcd__clock::after { animation: none; display: none; }
+  .wcd__burst { display: none; }
+}
+
 .stat .k { font-size: 12.5px; font-weight: 600; color: var(--muted); }
 .stat .v {
   font-family: var(--font-display);
@@ -1548,7 +1938,11 @@ img { max-width: 100%; display: block; }
    instead of shrinking it; the weekday header and week rows share one
    scroll container (.month-card__inner) so they always stay aligned. */
 .month-card__scroll { overflow-x: auto; }
-.month-card__inner { min-width: 630px; }
+/* 840px, up from the dots-era 630px: day cells carry named item lines now
+   (see .calcell__evts), and 7 columns of ellipsized text need ~120px each
+   before names truncate into uselessness. Phones scroll for it, same as
+   before. */
+.month-card__inner { min-width: 840px; }
 /* A first glance at a 390px phone only shows Sun/Mon/Tue before the card
    edge — with nothing else on screen, that reads as "cut off", not
    "scroll for more". A soft right-edge fade plus the same chevron glyph
@@ -1556,10 +1950,9 @@ img { max-width: 100%; display: block; }
    to .month-card__scroll so it stays put while the grid underneath
    scrolls) makes the affordance evident. Below .card's own overflow:hidden
    so it never pokes past the card's rounded corner; pointer-events: none
-   so it never steals a tap from a day cell underneath. Gated on the same
-   900px mobile/desktop split every other responsive rule in this file
-   uses — the two-column .cal-layout rail leaves plenty of room above that
-   for the real 630px width to fit without scrolling. */
+   so it never steals a tap from a day cell underneath. Hidden only once
+   the viewport is wide enough that the grid genuinely stops scrolling —
+   see the breakpoint note on the media query below. */
 .month-card__hint {
   position: absolute;
   top: 0;
@@ -1574,7 +1967,11 @@ img { max-width: 100%; display: block; }
   color: var(--muted);
   pointer-events: none;
 }
-@media (min-width: 900px) { .month-card__hint { display: none; } }
+/* 1240px, not the usual 900px mobile/desktop split: the grid's min-width
+   is 840px now (named item lines, see .month-card__inner) and the desktop
+   layout puts a 272px rail beside it — below ~1240px of viewport the grid
+   still genuinely scrolls, so the cue has to stay. */
+@media (min-width: 1240px) { .month-card__hint { display: none; } }
 /* The floating mobile live ticker (see .liveticker up top) is fixed to a
    viewport corner and floats over whatever's underneath by design — fine
    over a spacious list row, but the month grid's compact day numbers have
@@ -1586,29 +1983,24 @@ img { max-width: 100%; display: block; }
    CalendarScreen is mounted. Desktop is untouched; .liveticker is already
    display:none there. */
 .app:has(.month-card) .liveticker { display: none; }
-/* Bordered-table treatment (owner mockup, light editorial): a weekday-
-   header grid and a day-cell grid, both real 7-col CSS grids (not one
-   combined grid like before) sharing one outer box border, so the last
-   column/row can cleanly drop its own divider via :nth-child instead of
-   guessing which child is visually last — same technique the Dashboard's
-   own month calendar uses (see "dashv2-cal" below). The header-row divider
-   and outer border are ink-strength; day-cell dividers are hairline — the
-   same two-tier weight the mockup itself uses (#1C1A16 vs #EFE8DA). */
-.calgrid { border: 1px solid var(--ink); }
+/* Rounded-tile treatment, matching the Dashboard's own month calendar
+   ("dashv2-cal") one-for-one: a gapped grid of individually rounded day
+   tiles instead of theme pass 3's hard-ruled ledger table (ink outer box,
+   hairline column/row dividers, square 0-radius cells) — that flat look
+   survived the "Last Dance" promotion here by accident and made this page
+   visibly clash with the Dashboard's rounded cards. Both grids stay real
+   7-col CSS grids sharing one scroll container. */
 .calgrid__head,
-.calgrid__body { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); }
-.calgrid__head { border-bottom: 1px solid var(--ink); }
+.calgrid__body { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 8px; }
+.calgrid__head { margin-bottom: 8px; }
 .calgrid__weekday {
-  padding: var(--sp-2);
-  text-align: center;
+  padding: 0 4px;
   font-size: 10.5px;
   font-weight: 800;
   color: var(--muted);
   text-transform: uppercase;
   letter-spacing: 0.12em;
-  border-right: 1px solid var(--hairline);
 }
-.calgrid__head > *:last-child { border-right: none; }
 .calgrid__weekday--wknd { color: var(--accent-text); }
 
 /* Bars are absolutely positioned OVER the week grid (left/width computed
@@ -1630,41 +2022,41 @@ img { max-width: 100%; display: block; }
    flex column with a small gap does the same job with far less CSS. */
 .calcell {
   width: 100%;
-  min-height: 64px;
+  /* A FIXED height, not a floor: every cell in a week row is the same
+     size no matter how busy the day is, so one loaded Saturday doesn't
+     stretch the whole row (and every other day in it) taller. A busy
+     day's own item list scrolls internally instead — see .calcell__evts. */
+  height: 118px;
   margin: 0;
-  border: none;
-  border-right: 1px solid var(--hairline);
-  border-bottom: 1px solid var(--hairline);
-  border-radius: 0;
-  background: none;
+  /* Individually rounded tile, same spec as .dashv2-cal__day. */
+  border: 1px solid var(--hairline);
+  border-radius: 12px;
+  background: var(--surface-2);
   font: inherit;
   color: inherit;
   text-align: left;
   cursor: pointer;
-  padding: var(--sp-2);
+  padding: 9px 11px;
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: 5px;
+  gap: 4px;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
 }
-.calgrid__body > .calcell:nth-child(7n) { border-right: none; }
-.calgrid__body > .calcell:nth-last-child(-n+7) { border-bottom: none; }
-.calcell:hover { background: var(--accent-soft); }
-.calcell--wknd { background: color-mix(in srgb, var(--accent-soft) 45%, transparent); }
-.calcell--wknd:hover { background: color-mix(in srgb, var(--accent-soft) 70%, transparent); }
+.calcell:hover { border-color: color-mix(in srgb, var(--accent) 35%, var(--hairline)); }
+.calcell--wknd { background: color-mix(in srgb, var(--accent-soft) 60%, var(--surface-2)); }
 .calcell--today:hover { filter: brightness(0.97); }
-.calcell--out { opacity: 0.42; }
+.calcell--out { opacity: 0.45; }
 .calcell__num {
   font-family: var(--font-display);
-  font-size: 13px;
-  font-weight: 600;
+  font-size: 14px;
+  font-weight: 700;
   font-variant-numeric: tabular-nums;
 }
-/* Today fills solid — var(--ink) here in light, swapped to var(--accent-2)
-   in dark below — so its own text/icon content switches to var(--surface)
-   for contrast, same pairing the Dashboard's own month calendar uses. */
-.calcell--today { background: var(--ink); }
-.calcell--today .calcell__num { color: var(--surface); font-weight: 700; }
+/* Today fills solid accent in BOTH themes — the exact pairing
+   .dashv2-cal__day--today uses, replacing theme pass 3's ink (light) /
+   antique-gold (dark) split. */
+.calcell--today { background: var(--accent); border-color: var(--accent); color: var(--surface); }
 .calcell--today__label {
   font-size: 8.5px;
   font-weight: 800;
@@ -1672,17 +2064,61 @@ img { max-width: 100%; display: block; }
   text-transform: uppercase;
   color: var(--surface);
 }
-.calcell__dots { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
-.calcell__dot {
+/* Labeled item lines inside a day cell (task/appointment/entry names),
+   replacing the old bare priority dots — same move the Dashboard's own
+   month calendar made, so a month reads at a glance without tapping
+   through days one at a time. The dot keeps carrying the color meaning
+   the legend explains; the text is what makes it skimmable.
+   flex: 1 + min-height: 0 is what lets this fill the rest of .calcell's
+   now-fixed height and scroll on its own (overflow-y) instead of pushing
+   the cell (and its whole row) taller — the standard "fixed-height
+   parent, scrolling child" flex pattern. Nothing is ever capped or
+   sliced in CalendarScreen.tsx; a busy day is fully there, just a
+   scroll away. Uses the same thin app-wide scrollbar as everywhere
+   else (see base.css's global `*` scrollbar rule), so a day that
+   overflows reads as "scrollable", not "cut off". */
+.calcell__evts {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+  width: 100%;
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+}
+/* align-items: flex-start (not center): .calcell__evttext wraps to full
+   text now instead of truncating (see its own comment below), so a
+   multi-line name must anchor to the dot's own first line, not float
+   centered against the whole wrapped block. */
+.calcell__evt { display: flex; align-items: flex-start; gap: 5px; min-width: 0; }
+.calcell__evtdot {
   width: 6px;
   height: 6px;
   border-radius: 50%;
   flex: none;
+  margin-top: 3px;
   box-shadow: 0 0 0 1px color-mix(in srgb, var(--ink) 35%, transparent);
 }
-.calcell--today .calcell__dot { box-shadow: 0 0 0 1px color-mix(in srgb, var(--surface) 55%, transparent); }
-.calcell__wedding { display: inline-flex; color: var(--accent); }
-.calcell--today .calcell__wedding { color: var(--surface); }
+.calcell--today .calcell__evtdot { box-shadow: 0 0 0 1px color-mix(in srgb, var(--surface) 55%, transparent); }
+/* Wraps instead of truncating with "…" — there's real room in a 120px+
+   column (see .month-card__inner), and a wedding vendor's full name
+   getting cut mid-word read worse than a cell growing a line taller.
+   The cell has no fixed height (min-height is a floor, see .calcell), so
+   a wrapped line just grows that day's row — same as any real calendar
+   app handles a busy day. */
+.calcell__evttext {
+  font-size: 10.5px;
+  font-weight: 600;
+  line-height: 1.3;
+  overflow-wrap: break-word;
+  min-width: 0;
+}
+.calcell__evt--done .calcell__evttext { text-decoration: line-through; opacity: 0.55; }
+.calcell__evt--wedding { color: var(--accent); }
+.calcell__evt--wedding .calcell__evttext { font-weight: 800; }
+.calcell--today .calcell__evt--wedding { color: var(--surface); }
 /* A day landed on via a link elsewhere (the Dashboard mini calendar, an
    event's dates) gets a brief pulse so it's obvious which day the click
    actually meant, not just "the calendar opened somewhere". */
@@ -1780,23 +2216,10 @@ img { max-width: 100%; display: block; }
 @media (max-width: 480px) { .caladd-row { grid-template-columns: 1fr; } }
 .caladd-row .field__label { text-transform: uppercase; letter-spacing: 0.08em; font-size: 11px; }
 
-/* ---- calendar: dark/art-deco structural differences ----
-   Same convention as the Dashboard's own month calendar (search
-   "dashv2-cal" above): the outer box border and the vertical column rules
-   go transparent, horizontal week dividers survive, and the TODAY fill
-   swaps from a solid ink block to a solid antique-gold one. */
-:root[data-theme="dark"] .calgrid { border-color: transparent; }
-:root[data-theme="dark"] .calgrid__head { border-bottom-color: var(--accent-2); }
-:root[data-theme="dark"] .calgrid__weekday,
-:root[data-theme="dark"] .calgrid__body > .calcell { border-right-color: transparent; }
-:root[data-theme="dark"] .calcell--today { background: var(--accent-2); }
-@media (prefers-color-scheme: dark) {
-  :root[data-theme="auto"] .calgrid { border-color: transparent; }
-  :root[data-theme="auto"] .calgrid__head { border-bottom-color: var(--accent-2); }
-  :root[data-theme="auto"] .calgrid__weekday,
-  :root[data-theme="auto"] .calgrid__body > .calcell { border-right-color: transparent; }
-  :root[data-theme="auto"] .calcell--today { background: var(--accent-2); }
-}
+/* No calendar dark-mode structural overrides anymore: the rounded-tile
+   grid above is fully token-driven (hairline borders, surface-2 tiles,
+   accent today), same as the Dashboard's dashv2-cal — theme pass 3's
+   ink-box/gold-today dark variants died with the ledger-table look. */
 
 /* ---------- priority / status swatches used across list rows ---------- */
 .dotchip { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 700; }
@@ -2184,15 +2607,22 @@ img { max-width: 100%; display: block; }
 .seatroom__count { font-size: 10px; color: var(--muted); font-weight: 600; }
 .seat {
   position: absolute;
-  width: 30px;
-  height: 30px;
+  width: 32px;
+  height: 32px;
   border-radius: 50%;
   transform: translate(-50%, -50%);
   display: grid;
   place-items: center;
-  font-size: 10.5px;
+  font-size: 12px;
   font-weight: 800;
-  color: #fff;
+  /* Dark plum, NOT #fff and NOT var(--ink): the fill is one of the
+     --cat-* pastels (hashColor in SeatingScreen), which are light-to-mid
+     tones in BOTH themes — white text on them was near-invisible
+     ("hard on the vision", confirmed via screenshot), and var(--ink)
+     flips to cream in dark mode, which fails the same way. One fixed
+     dark value reads on every pastel in every theme. Same reasoning as
+     tokens.css's own "pastels are fills only" rule. */
+  color: #332639;
   box-shadow: var(--shadow-sm);
 }
 .seat--empty {
@@ -2201,6 +2631,134 @@ img { max-width: 100%; display: block; }
   color: var(--muted);
 }
 .seat--filled { border: 2px solid var(--surface); }
+/* Guest numbers run into the hundreds on a large guest list (nothing
+   caps `guestNumber`, see SeatingScreen.tsx), and 3+ digits at the
+   2-digit font-size crowd right up against a 32px circle's edge —
+   shrink just those instead of shrinking every seat's number. */
+.seat--wide { font-size: 10px; letter-spacing: -0.02em; }
+
+/* ---- hover-only seat/table detail (desktop pointers only) ----
+   Gated behind (hover)+(pointer: fine) so touch devices never get a
+   stuck-open tooltip after a tap — on a phone the SAME information is
+   one tap away instead: tapping a seat opens the guest editor (name),
+   tapping the table opens the room sheet, which lists everyone seated
+   (see RoomFormSheet's "Seated here" block). */
+@media (hover: hover) and (pointer: fine) {
+  .seat[data-tip]:hover { z-index: 7; }
+  .seat[data-tip]:hover::after {
+    content: attr(data-tip);
+    position: absolute;
+    bottom: calc(100% + 7px);
+    left: 50%;
+    transform: translateX(-50%);
+    white-space: nowrap;
+    background: var(--ink);
+    color: var(--bg);
+    font-size: 11.5px;
+    font-weight: 650;
+    padding: 5px 10px;
+    border-radius: var(--r-pill);
+    box-shadow: var(--shadow-sm);
+    pointer-events: none;
+  }
+  /* Hovering the table itself shows the full who-sits-where list.
+     Sibling combinator on purpose: the roster should NOT open while
+     hovering a seat bubble (that has its own tooltip), only the table
+     shape between them. z-index lift keeps the open roster above the
+     neighboring tables' seat bubbles; 4 stays under --dragging's 5. */
+  .seatroom:has(.seatroom__shape:hover) { z-index: 4; }
+  .seatroom__shape:hover ~ .seatroom__roster { display: block; }
+}
+.seatroom__roster {
+  display: none;
+  position: absolute;
+  top: calc(100% - 14px);
+  left: 50%;
+  transform: translateX(-50%);
+  min-width: 150px;
+  max-width: 230px;
+  background: var(--surface);
+  border: 1px solid var(--hairline);
+  border-radius: var(--r-input);
+  box-shadow: var(--shadow);
+  padding: 8px 10px;
+  pointer-events: none; /* purely a readout — never traps the pointer mid-drag */
+  z-index: 2;
+}
+.seatroom__rostertitle {
+  font-size: 11px;
+  font-weight: 800;
+  margin-bottom: 5px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.seatroom__rosterrow { display: flex; align-items: baseline; gap: 7px; padding: 1.5px 0; }
+.seatroom__rosterseat {
+  flex: none;
+  min-width: 16px;
+  font-size: 10px;
+  font-weight: 800;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+.seatroom__rostername {
+  font-size: 11.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+
+/* The tap/mobile counterpart of .seatroom__roster, inside the room's
+   own BottomSheet (RoomFormSheet's "Seated here" list). */
+.roomroster {
+  border: 1px solid var(--hairline);
+  border-radius: var(--r-input);
+  background: var(--surface-2);
+  padding: 4px 12px;
+  max-height: 220px;
+  overflow-y: auto;
+}
+.roomroster__row {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  padding: 7px 0;
+  border-bottom: 1px solid var(--hairline);
+}
+.roomroster__row:last-child { border-bottom: none; }
+.roomroster__seat {
+  flex: none;
+  min-width: 22px;
+  font-size: 11px;
+  font-weight: 800;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+.roomroster__name { font-size: 13.5px; font-weight: 600; min-width: 0; }
+
+/* ---------- CSV guest import preview ---------- */
+.csvpreview {
+  border: 1px solid var(--hairline);
+  border-radius: var(--r-input);
+  background: var(--surface-2);
+  padding: 4px 12px;
+  max-height: 180px;
+  overflow-y: auto;
+  margin-bottom: var(--sp-4);
+}
+.csvpreview__row {
+  font-size: 13.5px;
+  font-weight: 600;
+  padding: 7px 0;
+  border-bottom: 1px solid var(--hairline);
+}
+.csvpreview__row:last-child { border-bottom: none; }
+.csvpreview__more { font-size: 12px; color: var(--muted); padding: 7px 0; }
 
 /* A venue landmark (Dance Floor, DJ Booth, Bar, ...) on the Seating canvas —
    deliberately smaller and un-shadowed compared to .seatroom so a floor plan
@@ -2260,11 +2818,18 @@ img { max-width: 100%; display: block; }
   border-radius: 50%;
   display: grid;
   place-items: center;
-  font-size: 10.5px;
+  font-size: 11.5px;
   font-weight: 800;
-  color: #fff;
+  /* Dark on the pastel fill, not white — same contrast fix and same
+     fixed-value reasoning as .seat above. */
+  color: #332639;
   flex: none;
 }
+/* Same fix as `.seat--wide`: Seating's Guest Key and seat-picker sheet
+   show the same 3+-digit guest number this avatar has no room for at
+   the default size. GuestsScreen's own avatars show initials (always
+   1-2 characters) instead, so they never need this. */
+.guestrow__avatar--wide { font-size: 9.5px; letter-spacing: -0.02em; }
 .guestrow__body { flex: 1; min-width: 0; }
 .guestrow__name { font-weight: 700; font-size: 13.5px; }
 .guestrow__meta { font-size: 11.5px; color: var(--muted); }
@@ -2303,6 +2868,74 @@ img { max-width: 100%; display: block; }
 .guestfoot { display: flex; align-items: center; gap: 14px; background: var(--surface-2); border: 1px solid var(--hairline); border-radius: var(--r-input); padding: 12px 18px; margin-bottom: var(--sp-5); }
 .guestfoot__txt { font-size: 13px; color: var(--muted); }
 .guestfoot__txt b { color: var(--ink); }
+
+/* ---------- Wedding Day Guide: seating summary ----------
+   A dense multi-column grid of tiny per-table tiles instead of a flat
+   49-row bulleted list: with real data (dozens of tables, almost all
+   full) the list form buried the one thing worth noticing — which
+   tables still have open seats — under a wall of identical "10/10"
+   lines. Full tables render quiet; a table with open seats gets the
+   warn accent. Grid columns also survive printing far better than a
+   page-long list. */
+.guide-seatstats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 18px;
+  font-size: 13px;
+  margin-bottom: 12px;
+}
+.guide-seatstats__open { color: var(--warn); font-weight: 650; }
+.guide-seatstats__open b { color: inherit; }
+.guide-seatstats__full { color: var(--success); font-weight: 650; }
+.guide-tablegrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 8px;
+}
+.guide-tabletile {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 8px 11px;
+  border: 1px solid var(--hairline);
+  border-radius: var(--r-input);
+  background: var(--surface-2);
+}
+.guide-tabletile--open {
+  border-color: color-mix(in srgb, var(--warn) 45%, var(--hairline));
+  background: var(--warn-soft);
+}
+.guide-tabletile__row { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; min-width: 0; }
+.guide-tabletile__name {
+  font-size: 12.5px;
+  font-weight: 650;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+.guide-tabletile__count {
+  font-size: 12px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+  flex: none;
+}
+.guide-tabletile--open .guide-tabletile__count { color: var(--warn); }
+.guide-tabletile__bar {
+  display: block;
+  height: 4px;
+  border-radius: var(--r-pill);
+  background: color-mix(in srgb, var(--ink) 10%, transparent);
+  overflow: hidden;
+}
+.guide-tabletile__bar > span {
+  display: block;
+  height: 100%;
+  border-radius: var(--r-pill);
+  background: var(--accent);
+}
+.guide-tabletile--open .guide-tabletile__bar > span { background: var(--warn); }
 
 /* ---------- Coach Tour ---------- */
 .tour { position: fixed; inset: 0; z-index: 70; }
@@ -2353,47 +2986,25 @@ img { max-width: 100%; display: block; }
 }
 
 /* ============================================================
-   App-wide chrome for the art-deco (dark) / editorial (light) pass —
-   "update the entire app with this style" (owner, 2026-07-28). The
-   color/material system itself (backgrounds, cards, shadows, radii)
-   is now just tokens.css's global palette, so every screen already
-   inherits it with no per-screen work. What's left here is the stuff
-   tokens alone can't express: the Sidebar's structural look (glass
-   blur removed, nav icons hidden, flat left-border/inverted-block
-   active state instead of the old gradient pill, no brand glow), the
-   demo banner's outline treatment, and the shared `.section-title`
-   typographic voice (italic serif in editorial, tracked small-caps in
-   deco) used by every card header app-wide. The Dashboard's OWN
-   bespoke layout (stat strip, 2-col needs-attention grid, the redrawn
-   calendar, meter rows) stays below this block, still scoped to
-   `.app--dashboard` since no other screen has equivalent content to
-   reflow that way — but it no longer needs to redefine any color
-   token itself, since those are already the page default. */
+   App-wide chrome, "Last Dance" pass. Theme pass 3 ("editorial/
+   art-deco") had flattened the Sidebar here — glass blur removed, nav
+   icons hidden, a flat left-border/inverted-block active state instead
+   of the original gradient pill, no brand glow — and given
+   `.section-title` a quieter italic-serif/tracked-caps voice. This pass
+   goes the other way (warm and rounded, not flat and quiet), so rather
+   than write a THIRD structural override here, this block reverts to
+   the Sidebar's original, still-present base rules (`.sidebar`,
+   `.sidebar__brand`, `.brand-demo`, `.sidebar__ico`, `.sidebar__item`/
+   `--on`, all further up this file) by simply deleting the pass-3
+   override that had been shadowing them — same frosted glass, brand
+   glow, gradient-pill active nav and colorful icon chips as before,
+   just automatically re-themed by tokens.css's new palette. Only the
+   demo banner's flatter pass-3 look is kept (a minor, low-stakes
+   surface, not part of this pass's scope). */
 
 /* ---- demo banner ---- */
 .demobar { background: var(--surface-2); color: var(--muted); border-bottom: 1px solid var(--hairline); }
 .demobar__btn { background: none; border: 1px solid var(--hairline); color: var(--ink); box-shadow: none; }
-
-/* ---- sidebar (left panel + its live feed) ---- */
-.sidebar { background: var(--surface); backdrop-filter: none; }
-.sidebar__brand { border-bottom: 1px solid var(--hairline); padding-bottom: var(--sp-4); }
-.sidebar__brand::before { display: none; }
-.brand-demo { background: none; border: 1px solid var(--hairline); color: var(--muted); }
-.sidebar__ico { display: none; }
-/* --accent-text (not --muted) on purpose: this app's own dedicated
-   "renders as literal text" token — inactive nav labels stay fully
-   readable rather than merely de-emphasized. */
-.sidebar__item { color: var(--accent-text); border-left: 2px solid transparent; border-radius: 0; }
-.sidebar__item:hover { background: var(--surface-2); color: var(--ink); transform: none; }
-/* Editorial (light) default: a solid inverted block, no gradient. */
-.sidebar__item--on {
-  background: var(--ink);
-  color: var(--surface);
-  box-shadow: none;
-  font-weight: 700;
-}
-.sidebar__item--on:hover { background: var(--ink); color: var(--surface); }
-.sidebar__version { color: var(--muted); }
 
 /* ---- the panel shell: every screen's main content sits inside one
    bordered panel now, not floating cards on a soft page gradient. */
@@ -2401,38 +3012,32 @@ img { max-width: 100%; display: block; }
   /* Translucent, not flat --surface: this panel is full-bleed and opaque
      by default, which made the fixed .petalfall layer behind it invisible
      on EVERY screen (it is the real blocker — not the cards, which merely
-     sit on top of it). It is the single veil the petals are seen through;
-     .app__main .card below drops its own redundant fill so a card never
-     stacks a second veil on this one and cancels the effect out. */
+     sit on top of it, each one solid — see .card's own background). */
   background: color-mix(in srgb, var(--surface) 60%, transparent);
   color: var(--ink);
   border: 1px solid var(--hairline);
   border-radius: 16px;
 }
-/* Scoped to .app__main, so `.card` inside a BottomSheet/dialog keeps its
-   own opaque fill. Visually identical to --surface here: in theme pass 3
-   a card and the panel it sits on are the SAME cream, delineated by the
-   hairline border, so removing the fill changes nothing except letting
-   one veil (the panel's) do the work instead of two stacked ones. */
-.app__main .card { background: transparent; }
+/* This direction wants cards to visibly lift off the panel behind them
+   (--bg and --surface are two distinct tones now, not the same flat
+   cream theme pass 3 used), so every card keeps its own solid fill —
+   .card's own `background: var(--surface)` rule, not overridden here. */
 .app--dashboard .app__main .card + .card { margin-top: 0; }
 
-/* ---- header: title/subtitle/tour + the 4-tile stat strip ---- */
+/* ---- header: banner is a kept decoration, unchanged (see CLAUDE.md —
+   this redesign leaves illustrated artwork alone); the div below it is an
+   empty spacer in the current markup, just quieted from a hard ink rule
+   down to plain margin. ---- */
 .app--dashboard .app__main .dashv2-header {
   display: flex;
   align-items: flex-end;
   justify-content: space-between;
   gap: var(--sp-4);
   flex-wrap: wrap;
-  border-bottom: 1px solid var(--ink);
-  padding-bottom: 14px;
-  margin-bottom: var(--sp-5);
+  border-bottom: none;
+  margin-bottom: var(--sp-4);
 }
 .app--dashboard .app__main .dashv2-header .page-sub { margin-top: 4px; }
-/* A wide art-deco banner, not a small floating icon — spans most of the
-   header, sized to actually read as a deliberate piece, not a stray
-   afterthought (a small 96px fan here looked "ridiculous," per direct
-   owner feedback: too small and randomly placed to feel intentional). */
 .app--dashboard .app__main .dashv2-header__banner {
   display: block;
   width: min(100%, 820px);
@@ -2445,22 +3050,118 @@ img { max-width: 100%; display: block; }
 }
 .tour-btn svg { display: none; }
 
+/* ---- "Last Dance" theme pass, promoted app-wide ----
+   Piloted Dashboard-only as "Dashboard v2", then promoted here: the
+   color/shadow/radius/font tokens now live in tokens.css's global
+   palette (see its own history comment), so every screen inherits them
+   with no per-screen override needed — same precedent theme pass 3 set
+   for its own "editorial/art-deco" pass. What's left below is the
+   Dashboard's OWN bespoke layout (stat strip, 2-col needs-attention
+   grid, the redrawn calendar, meter rows), still scoped to
+   `.app--dashboard` since no other screen has equivalent content to
+   reflow that way. */
+
 .app--dashboard .app__main .dashv2-stats {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  border-top: 1px solid var(--ink);
-  border-bottom: 1px solid var(--ink);
+  gap: var(--sp-4);
   margin-bottom: var(--sp-5);
 }
-.app--dashboard .app__main .dashv2-stats .stat { padding: 14px 12px; text-align: center; border-right: 1px solid var(--hairline); }
-.app--dashboard .app__main .dashv2-stats .stat:last-child { border-right: none; }
-.app--dashboard .app__main .dashv2-stats .k { text-transform: uppercase; letter-spacing: 0.12em; }
-.app--dashboard .app__main .dashv2-stats .stat--accent .v { color: var(--warn); }
+/* When the Days-to-go tile is promoted to its own full-width countdown band
+   (see DashboardScreen), the three remaining tiles share the row. Must stay
+   BEFORE the mobile media override below so 1-column still wins there. */
+.app--dashboard .app__main .dashv2-stats--three {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+/* Stat-tile BOX look promoted app-wide, but only for a `.stat` that's
+   actually a grid tile — a direct child of `.stat-row` (every screen's
+   plain `<div class="card stat">` grid) or `.dashv2-stats` (Dashboard's
+   own bare tiles). `.stat` is also used bare, standalone, next to a
+   ProgressRing (Wedding's hero countdown, Stationery/Save-the-Date's
+   progress card) — those must stay plain label+value text, not a boxed
+   tile nested inside an already-boxed card, so the box rules are
+   deliberately NOT on bare `.stat`. `.hero .stat-row > .stat` is the one
+   stat-ROW that still wants to look like a plain divided strip rather
+   than individual tiles — see its own reset further up this file. */
+.stat-row > .stat,
+.dashv2-stats > .stat {
+  position: relative;
+  background: var(--surface);
+  border: 1px solid var(--hairline);
+  border-radius: 18px;
+  box-shadow: var(--shadow-sm);
+  padding: 16px 18px;
+  text-align: left;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+/* Label/value typography stays app-wide on bare `.stat` too — the
+   uppercase tracked label and tabular-numeral value read fine whether
+   or not the tile itself is boxed. */
+.stat .k { text-transform: uppercase; letter-spacing: 0.05em; font-size: 11.5px; font-weight: 600; color: var(--muted); }
+.stat .v { font-family: var(--font-display); font-size: 22px; font-weight: 700; font-variant-numeric: tabular-nums; }
+/* The hero-moment glow: opt-in via `stat--accent`/`stat--highlight` on
+   any grid tile on any screen, not just the Dashboard's countdown tile. */
+.stat-row > .stat--accent,
+.dashv2-stats > .stat--accent {
+  overflow: visible;
+  background: linear-gradient(165deg, var(--accent-soft), var(--surface) 60%);
+  border-color: color-mix(in srgb, var(--accent) 35%, var(--hairline));
+}
+.stat--accent::before {
+  content: "";
+  position: absolute;
+  inset: -22px;
+  z-index: 0;
+  background: radial-gradient(circle at 26% 20%, color-mix(in srgb, var(--accent) 55%, transparent), transparent 70%);
+  filter: blur(24px);
+  opacity: 0.55;
+  animation: dashv2-glow-pulse 6s ease-in-out infinite;
+}
+.stat--accent .k,
+.stat--accent .v { position: relative; z-index: 1; }
+.stat--accent .v {
+  font-size: 30px;
+  color: var(--ink);
+  text-shadow: 0 0 22px color-mix(in srgb, var(--accent) 40%, transparent);
+  animation: dashv2-number-pulse 6s ease-in-out infinite;
+}
+.stat-row > .stat--highlight,
+.dashv2-stats > .stat--highlight { border-color: color-mix(in srgb, var(--accent-2) 40%, var(--hairline)); }
+.stat--highlight .k { color: var(--accent-2); }
+@keyframes dashv2-glow-pulse { 0%, 100% { opacity: 0.4; } 50% { opacity: 0.62; } }
+@keyframes dashv2-number-pulse {
+  0%, 100% { text-shadow: 0 0 16px color-mix(in srgb, var(--accent) 30%, transparent); }
+  50% { text-shadow: 0 0 26px color-mix(in srgb, var(--accent) 55%, transparent); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .stat--accent::before,
+  .stat--accent .v { animation: none; }
+}
+@media (max-width: 899px) {
+  .app--dashboard .app__main .dashv2-stats { grid-template-columns: 1fr; }
+}
 
-/* ---- section headers: every .section-title app-wide ---- */
-.section-title { font-style: italic; font-weight: 400; }
+/* ---- section headers: every .section-title app-wide ----
+   Upright and bold in BOTH themes now, promoted from the Dashboard-only
+   override — replaces theme pass 3's italic-serif (light) / tracked-
+   caps (dark) voice, whose now-dead dark-mode-specific override (further
+   down this file, near the sidebar dark override) is deleted below too. */
+.section-title {
+  font-style: normal;
+  text-transform: none;
+  letter-spacing: normal;
+  font-weight: 700;
+  color: var(--ink);
+}
 
-/* ---- generic flat row (needs attention / coming up / vendor follow-up) ---- */
+/* ---- generic flat row (needs attention / coming up / vendor follow-up) ----
+   Same row shape as the rest of the app — a title/sub pair, a hairline
+   between rows — the one new move is the value rendered as a soft pill,
+   tinted via currentColor from whatever color it was already given inline
+   (var(--warn) for an urgent row, inherited --ink otherwise), so none of
+   this needed a JSX change to land. */
 .app--dashboard .app__main .dashv2-row {
   display: flex;
   align-items: baseline;
@@ -2469,7 +3170,7 @@ img { max-width: 100%; display: block; }
   border: none;
   background: none;
   text-align: left;
-  padding: 8px 0;
+  padding: 11px 4px;
   border-bottom: 1px solid var(--hairline);
   font: inherit;
   color: inherit;
@@ -2484,6 +3185,10 @@ img { max-width: 100%; display: block; }
   color: var(--ink);
   flex: none;
   white-space: nowrap;
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: color-mix(in srgb, currentColor 14%, var(--surface));
+  border: 1px solid color-mix(in srgb, currentColor 34%, transparent);
 }
 .app--dashboard .app__main .dashv2-row__value--tag {
   font-family: var(--font);
@@ -2491,6 +3196,7 @@ img { max-width: 100%; display: block; }
   font-weight: 700;
   letter-spacing: 0.08em;
   text-transform: uppercase;
+  padding: 4px 11px;
 }
 .app--dashboard .app__main .dashv2-attn { display: grid; grid-template-columns: 1fr 1fr; gap: 0 24px; }
 .app--dashboard .app__main .dashv2-link {
@@ -2500,50 +3206,68 @@ img { max-width: 100%; display: block; }
   font-size: 12.5px;
   font-weight: 600;
   color: var(--accent-text);
-  border-bottom: 1px solid var(--accent-2);
   cursor: pointer;
   flex: none;
 }
+.app--dashboard .app__main .dashv2-link:hover { text-decoration: underline; }
 
-/* ---- month calendar ---- */
-.app--dashboard .app__main .dashv2-cal { border: 1px solid var(--hairline); }
+/* ---- month calendar: still a grid (weekday header + weekly rows), just
+   wider columns carrying real text instead of a dot, and full-bleed
+   rather than boxed in a card — a separator band, not another tile. The
+   band cancels .app__main's own side padding with a negative margin so it
+   runs edge to edge; the head row (title + link) keeps a normal inset for
+   legibility, the strip itself has none, per the owner's own call. */
+.app--dashboard .app__main .dashv2-calband { margin: 0 calc(-1 * var(--sp-4)); }
+.app--dashboard .app__main .dashv2-calband__head { padding: 0 var(--sp-4); }
+.app--dashboard .app__main .dashv2-cal {
+  overflow-x: auto;
+  padding: 2px 0 10px;
+}
 .app--dashboard .app__main .dashv2-cal__head,
-.app--dashboard .app__main .dashv2-cal__grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); }
-.app--dashboard .app__main .dashv2-cal__head { border-bottom: 1px solid var(--hairline); }
+.app--dashboard .app__main .dashv2-cal__grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(130px, 1fr));
+  gap: 8px;
+}
+.app--dashboard .app__main .dashv2-cal__head { margin-bottom: 8px; }
 .app--dashboard .app__main .dashv2-cal__hd {
-  padding: 7px;
-  text-align: center;
   font-size: 10.5px;
   font-weight: 700;
   letter-spacing: 0.12em;
   text-transform: uppercase;
   color: var(--muted);
-  border-right: 1px solid var(--hairline);
 }
-.app--dashboard .app__main .dashv2-cal__head > *:last-child { border-right: none; }
 .app--dashboard .app__main .dashv2-cal__day {
-  border: none;
-  border-right: 1px solid var(--hairline);
-  border-bottom: 1px solid var(--hairline);
-  border-radius: 0;
-  background: none;
-  font-family: var(--font-display);
-  font-size: 12.5px;
+  border: 1px solid var(--hairline);
+  border-radius: 12px;
+  background: var(--surface-2);
+  font-family: var(--font);
   color: var(--ink);
-  padding: 11px 6px;
-  text-align: center;
+  padding: 9px 11px;
+  min-height: 64px;
+  text-align: left;
   display: flex;
   flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 3px;
+  gap: 6px;
   cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
 }
-.app--dashboard .app__main .dashv2-cal__grid > *:nth-child(7n) { border-right: none; }
-.app--dashboard .app__main .dashv2-cal__grid > *:nth-last-child(-n+7) { border-bottom: none; }
-.app--dashboard .app__main .dashv2-cal__day--out { color: var(--muted); opacity: 0.5; }
-.app--dashboard .app__main .dashv2-cal__day--today { background: var(--ink); color: var(--surface); font-weight: 700; }
-.app--dashboard .app__main .dashv2-cal__dot { width: 5px; height: 5px; border-radius: 50%; flex: none; }
+.app--dashboard .app__main .dashv2-cal__day:hover { border-color: color-mix(in srgb, var(--accent) 35%, var(--hairline)); }
+.app--dashboard .app__main .dashv2-cal__day--out { opacity: 0.45; }
+.app--dashboard .app__main .dashv2-cal__day--today { background: var(--accent); border-color: var(--accent); color: var(--surface); }
+.app--dashboard .app__main .dashv2-cal__d { font-family: var(--font-display); font-size: 16px; font-weight: 700; }
+.app--dashboard .app__main .dashv2-cal__evt { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.app--dashboard .app__main .dashv2-cal__evtdot { width: 7px; height: 7px; border-radius: 50%; flex: none; }
+.app--dashboard .app__main .dashv2-cal__evttext {
+  font-size: 11.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+.app--dashboard .app__main .dashv2-cal__evtmore { font-size: 10.5px; font-weight: 700; opacity: 0.75; flex: none; }
+.app--dashboard .app__main .dashv2-cal__day--today .dashv2-cal__evtmore { opacity: 0.85; }
 
 /* ---- multi-column card rows ---- */
 .app--dashboard .app__main .dashv2-body { display: flex; flex-direction: column; gap: var(--sp-4); }
@@ -2552,17 +3276,20 @@ img { max-width: 100%; display: block; }
 .app--dashboard .app__main .dashv2-row4 { display: grid; grid-template-columns: 1.4fr 1fr; gap: var(--sp-4); }
 .app--dashboard .app__main .dashv2-subhead { margin-top: var(--sp-5); }
 
-/* ---- segmented bar + percentage legend (spending by category, RSVPs) ---- */
-.chart-statusbar__track { border-radius: 0; }
+/* ---- segmented bar + percentage legend (spending by category, RSVPs) ----
+   .chart-statusbar__track's own base rule (pill-shaped, see above) is
+   already this pass's look app-wide — theme pass 3's flat 0px override
+   that used to sit here, and the Dashboard-only undo of it, are both
+   gone now that pill is the app-wide default again. */
 .app--dashboard .app__main .dashv2-legend { display: grid; grid-template-columns: 1fr 1fr; gap: 2px 14px; font-size: 12px; }
 .app--dashboard .app__main .dashv2-legend--single { grid-template-columns: 1fr; }
 .app--dashboard .app__main .dashv2-legend__row { display: flex; justify-content: space-between; padding: 2px 0; }
 .app--dashboard .app__main .dashv2-legend__label { display: inline-flex; align-items: center; gap: 6px; color: var(--ink); }
-.app--dashboard .app__main .dashv2-legend__dot { width: 8px; height: 8px; flex: none; }
+.app--dashboard .app__main .dashv2-legend__dot { width: 8px; height: 8px; border-radius: 3px; flex: none; }
 .app--dashboard .app__main .dashv2-legend__value { font-family: var(--font-display); color: var(--ink); font-weight: 600; }
 .app--dashboard .app__main .dashv2-bignum {
   font-family: var(--font-display);
-  font-size: 26px;
+  font-size: 28px;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
   margin-bottom: 8px;
@@ -2570,7 +3297,7 @@ img { max-width: 100%; display: block; }
 
 /* ---- labeled meter rows (checklist status, vendor booking progress) ---- */
 .app--dashboard .app__main .dashv2-meterlist { display: flex; flex-direction: column; gap: 9px; }
-.app--dashboard .app__main .dashv2-meterlist .pbar { height: 4px; }
+.app--dashboard .app__main .dashv2-meterlist .pbar { height: 6px; }
 .app--dashboard .app__main .dashv2-meter__head { display: flex; justify-content: space-between; margin-bottom: 4px; }
 .app--dashboard .app__main .dashv2-meter__pct { font-family: var(--font-display); font-weight: 600; color: var(--ink); }
 
@@ -2578,89 +3305,14 @@ img { max-width: 100%; display: block; }
   .app--dashboard .app__main .dashv2-attn,
   .app--dashboard .app__main .dashv2-row2,
   .app--dashboard .app__main .dashv2-row3,
-  .app--dashboard .app__main .dashv2-row4,
-  .app--dashboard .app__main .dashv2-stats { grid-template-columns: 1fr; }
-  .app--dashboard .app__main .dashv2-stats .stat { border-right: none; border-bottom: 1px solid var(--hairline); }
-  .app--dashboard .app__main .dashv2-stats .stat:last-child { border-bottom: none; }
-}
-@media (max-width: 899px) {
-  :root[data-theme="dark"] .app--dashboard .app__main .dashv2-stats .stat { border: 1px solid var(--hairline); }
-}
-@media (max-width: 899px) and (prefers-color-scheme: dark) {
-  :root[data-theme="auto"] .app--dashboard .app__main .dashv2-stats .stat { border: 1px solid var(--hairline); }
+  .app--dashboard .app__main .dashv2-row4 { grid-template-columns: 1fr; }
 }
 
-/* ---- dark/art-deco structural differences ---- */
-/* The mockup's dark calendar keeps horizontal week dividers, it just
-   drops the outer box and the vertical column rules — so only
-   border-right/the outer border go transparent, NOT border-bottom
-   (an earlier blanket `border-color: transparent` here wiped every
-   line including the row dividers; fixed to be that specific). */
-:root[data-theme="dark"] .app--dashboard .app__main .dashv2-cal { border-color: transparent; }
-:root[data-theme="dark"] .app--dashboard .app__main .dashv2-cal__hd,
-:root[data-theme="dark"] .app--dashboard .app__main .dashv2-cal__day {
-  border-right-color: transparent;
-}
-:root[data-theme="dark"] .app--dashboard .app__main .dashv2-header {
-  flex-direction: column;
-  align-items: center;
-  text-align: center;
-  border-bottom: 1px solid var(--accent-2);
-  padding-top: var(--sp-2);
-}
-:root[data-theme="dark"] .app--dashboard .app__main .dashv2-header .page-title { text-transform: uppercase; letter-spacing: 0.06em; }
-:root[data-theme="dark"] .app--dashboard .app__main .dashv2-header__banner { opacity: 1; }
-:root[data-theme="dark"] .section-title {
-  font-style: normal;
-  text-transform: uppercase;
-  letter-spacing: 0.14em;
-  color: var(--accent-2);
-}
-:root[data-theme="dark"] .app--dashboard .app__main .dashv2-stats { border-color: transparent; gap: 8px; }
-:root[data-theme="dark"] .app--dashboard .app__main .dashv2-stats .stat { border: 1px solid var(--hairline); border-right: 1px solid var(--hairline); }
-:root[data-theme="dark"] .app--dashboard .app__main .dashv2-stats .stat--highlight { border-color: var(--accent-2); background: var(--surface-2); }
-:root[data-theme="dark"] .app--dashboard .app__main .dashv2-stats .stat--highlight .k { color: var(--accent-2); }
-:root[data-theme="dark"] .app--dashboard .app__main .dashv2-stats .stat--highlight .v { color: var(--accent); }
-:root[data-theme="dark"] .app--dashboard .app__main .dashv2-cal__day--today { background: var(--accent-2); color: var(--surface); }
-/* Deco (dark) sidebar: a flat left accent bar instead of the light
-   theme's solid inverted block. */
-:root[data-theme="dark"] .sidebar__item--on {
-  background: var(--surface-2);
-  color: var(--accent);
-  border-left-color: var(--accent);
-}
-:root[data-theme="dark"] .sidebar__item--on:hover { background: var(--surface-2); color: var(--accent); }
-@media (prefers-color-scheme: dark) {
-  :root[data-theme="auto"] .app--dashboard .app__main .dashv2-cal { border-color: transparent; }
-  :root[data-theme="auto"] .app--dashboard .app__main .dashv2-cal__hd,
-  :root[data-theme="auto"] .app--dashboard .app__main .dashv2-cal__day {
-    border-right-color: transparent;
-  }
-  :root[data-theme="auto"] .app--dashboard .app__main .dashv2-header {
-    flex-direction: column;
-    align-items: center;
-    text-align: center;
-    border-bottom: 1px solid var(--accent-2);
-    padding-top: var(--sp-2);
-  }
-  :root[data-theme="auto"] .app--dashboard .app__main .dashv2-header .page-title { text-transform: uppercase; letter-spacing: 0.06em; }
-  :root[data-theme="auto"] .app--dashboard .app__main .dashv2-header__banner { opacity: 1; }
-  :root[data-theme="auto"] .section-title {
-    font-style: normal;
-    text-transform: uppercase;
-    letter-spacing: 0.14em;
-    color: var(--accent-2);
-  }
-  :root[data-theme="auto"] .app--dashboard .app__main .dashv2-stats { border-color: transparent; gap: 8px; }
-  :root[data-theme="auto"] .app--dashboard .app__main .dashv2-stats .stat { border: 1px solid var(--hairline); border-right: 1px solid var(--hairline); }
-  :root[data-theme="auto"] .app--dashboard .app__main .dashv2-stats .stat--highlight { border-color: var(--accent-2); background: var(--surface-2); }
-  :root[data-theme="auto"] .app--dashboard .app__main .dashv2-stats .stat--highlight .k { color: var(--accent-2); }
-  :root[data-theme="auto"] .app--dashboard .app__main .dashv2-stats .stat--highlight .v { color: var(--accent); }
-  :root[data-theme="auto"] .app--dashboard .app__main .dashv2-cal__day--today { background: var(--accent-2); color: var(--surface); }
-  :root[data-theme="auto"] .sidebar__item--on {
-    background: var(--surface-2);
-    color: var(--accent);
-    border-left-color: var(--accent);
-  }
-  :root[data-theme="auto"] .sidebar__item--on:hover { background: var(--surface-2); color: var(--accent); }
-}
+/* ---- dark/light structural differences: none left below this line ----
+   Every dashv2 rule above is token-driven, so dark mode only needs the
+   color pass in tokens.css — no separate structural overrides for
+   calendar borders, header layout, stat borders, section-title voice,
+   or the sidebar's active-nav look. `.section-title` and
+   `.sidebar__item--on` now use ONE shared treatment in both themes
+   (see their own rules above), unlike theme pass 3's dark-specific
+   uppercase-tracked/flat-accent-bar overrides that used to live here. */

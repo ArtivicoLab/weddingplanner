@@ -8,6 +8,7 @@
 import { useTasks } from "../../stores/useTasks";
 import { useExpenses } from "../../stores/useExpenses";
 import { useGuests } from "../../stores/useGuests";
+import { useRooms } from "../../stores/useRooms";
 import { useVendors } from "../../stores/useVendors";
 import { useAppointments } from "../../stores/useAppointments";
 import { useCalendarEntries } from "../../stores/useCalendarEntries";
@@ -17,6 +18,7 @@ import { useStationery } from "../../stores/useStationery";
 import { useSettings } from "../../stores/useSettings";
 import { OCCASION_LABEL, TASK_STATUSES, VENDOR_STATUSES } from "../../lib/types";
 import { CountUp } from "../../components/CountUp";
+import { WeddingCountdown } from "../../components/WeddingCountdown";
 import {
   addDaysISO,
   todayISO,
@@ -170,13 +172,14 @@ export function DashboardScreen() {
   const { items: tasks } = useTasks();
   const { items: expenses } = useExpenses();
   const { items: guests } = useGuests();
+  const { items: rooms } = useRooms();
   const { items: vendors } = useVendors();
   const { items: appointments } = useAppointments();
   const { items: calendarEntries } = useCalendarEntries();
   const { items: contributors } = useContributors();
   const { items: occasionProfiles } = useOccasionProfiles();
   const { items: stationeryItems } = useStationery();
-  const { currency, weekStart, partner1Name, partner2Name, weddingDate, totalBudget } = useSettings();
+  const { currency, weekStart, partner1Name, partner2Name, weddingDate, weddingTime, totalBudget } = useSettings();
 
   const today = todayISO();
   const hasWeddingDate = !!weddingDate && isValidISO(weddingDate);
@@ -243,6 +246,15 @@ export function DashboardScreen() {
   const pendingRsvps = guests.filter((g) => g.rsvp === "Pending").length;
   const unsentInvitations = guests.filter((g) => !g.invitationSent).length;
   const unseatedYes = guests.filter((g) => g.rsvp === "Yes" && !g.receptionRoomId).length;
+  // Only surfaced once the reception chart is nearly done (>=90% of every
+  // table's seats filled) — below that, empty seats are still normal, mid-
+  // planning noise, not something to nag about. Above it, the couple is
+  // trying to close out the chart and the last few open seats are exactly
+  // what they'd want flagged.
+  const receptionCapacity = rooms.filter((r) => r.occasion === "Reception").reduce((a, r) => a + r.seats, 0);
+  const receptionSeatedForFill = guests.filter((g) => g.receptionRoomId).length;
+  const receptionFillPct = receptionCapacity > 0 ? receptionSeatedForFill / receptionCapacity : 0;
+  const openReceptionSeats = Math.max(0, receptionCapacity - receptionSeatedForFill);
   const bookedVendors = vendors.filter((v) => v.status === "Booked" || v.status === "Confirmed");
   const vendorOwed = bookedVendors.reduce((a, v) => a + Math.max(0, (v.cost || 0) - (v.totalPaid || 0)), 0);
   const vendorsWithBalance = bookedVendors.filter((v) => (v.cost || 0) - (v.totalPaid || 0) > 0).length;
@@ -307,6 +319,13 @@ export function DashboardScreen() {
       title: "Confirmed guests without a seat",
       sub: "Said yes but not on the reception chart",
       value: String(unseatedYes),
+      onClick: () => navigate("seating"),
+    },
+    receptionFillPct >= 0.9 && openReceptionSeats > 0 && {
+      key: "openseats",
+      title: "Seats still open",
+      sub: `Reception is ${Math.round(receptionFillPct * 100)}% seated — almost there`,
+      value: String(openReceptionSeats),
       onClick: () => navigate("seating"),
     },
   ].filter((r): r is AttentionRowData => r !== false);
@@ -404,8 +423,21 @@ export function DashboardScreen() {
       <img className="dashv2-header__banner" src="/decor/deco-scene-ballroom.webp" alt="" aria-hidden />
       <div className="dashv2-header" />
 
-      <div className="dashv2-stats" data-tour="dash-stats">
-        <StatTile label={countdownLabel} value={countdownValue} accent />
+      {/* With a date set, Days-to-go gets the full hero countdown as its own
+          band and the remaining three tiles share the row; without one, the
+          original 4-tile grid keeps the "Set your date" nudge. */}
+      {hasWeddingDate && (
+        <div className="hero dashv2-cdband">
+          <div className="hero-body">
+            <div className="stat">
+              <div className="k">{coupleLabel || "Your wedding"}</div>
+            </div>
+            <WeddingCountdown weddingDate={weddingDate} weddingTime={weddingTime} />
+          </div>
+        </div>
+      )}
+      <div className={`dashv2-stats${hasWeddingDate ? " dashv2-stats--three" : ""}`} data-tour="dash-stats">
+        {!hasWeddingDate && <StatTile label={countdownLabel} value={countdownValue} accent />}
         <StatTile label="Checklist done" value={checklistPct} fmt={(n) => `${n}%`} />
         <StatTile label="Total spent" value={totalSpent} fmt={(n) => money(n, currency)} />
         <StatTile label="Guests confirmed" value={rsvpYes} fmt={(n) => `${n}/${guests.length}`} highlight />
@@ -436,8 +468,8 @@ export function DashboardScreen() {
           )}
         </div>
 
-        <div className="card" data-tour="dash-calendar">
-          <div className="spread mb-1">
+        <div className="dashv2-calband" data-tour="dash-calendar">
+          <div className="spread mb-1 dashv2-calband__head">
             <div className="section-title" style={{ marginBottom: 0 }}>
               {monthTitle(today)}
             </div>
@@ -459,24 +491,34 @@ export function DashboardScreen() {
                 const isToday = isTodayISO(iso, today);
                 const isWeddingDay = hasWeddingDate && iso === weddingDate;
                 const dayTasks = tasksByDueDate.get(iso) ?? [];
+                const extra = dayTasks.length - 1;
                 return (
                   <button
                     key={iso}
                     type="button"
                     onClick={() => navigate("calendar", { date: iso })}
-                    aria-label={`${format(fromISO(iso), "MMMM d")}${isWeddingDay ? ", wedding day" : ""}`}
+                    aria-label={`${format(fromISO(iso), "MMMM d")}${
+                      isWeddingDay ? ", wedding day" : dayTasks.length ? `, ${dayTasks.length} task${dayTasks.length === 1 ? "" : "s"} due` : ""
+                    }`}
                     className={`dashv2-cal__day${isToday || isWeddingDay ? " dashv2-cal__day--today" : ""}${!inMonth ? " dashv2-cal__day--out" : ""}`}
                   >
-                    <span>{dayNum(iso)}</span>
+                    <span className="dashv2-cal__d">{dayNum(iso)}</span>
                     {isWeddingDay ? (
-                      <IconWedding size={10} aria-hidden />
+                      <span className="dashv2-cal__evt">
+                        <IconWedding size={12} aria-hidden />
+                        Wedding day
+                      </span>
                     ) : (
                       dayTasks.length > 0 && (
-                        <span
-                          className="dashv2-cal__dot"
-                          aria-hidden
-                          style={{ background: PRIORITY_COLOR[dayTasks[0].priority] }}
-                        />
+                        <span className="dashv2-cal__evt">
+                          <span
+                            className="dashv2-cal__evtdot"
+                            aria-hidden
+                            style={{ background: PRIORITY_COLOR[dayTasks[0].priority] }}
+                          />
+                          <span className="dashv2-cal__evttext">{dayTasks[0].task || "Untitled task"}</span>
+                          {extra > 0 && <span className="dashv2-cal__evtmore">+{extra}</span>}
+                        </span>
                       )
                     )}
                   </button>

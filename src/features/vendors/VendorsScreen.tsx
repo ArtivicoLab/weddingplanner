@@ -5,6 +5,7 @@
 import { useMemo, useState } from "react";
 import { EmptyState } from "../../components/EmptyState";
 import { Chip, ChipRow } from "../../components/Chip";
+import { FilterPanel } from "../../components/FilterPanel";
 import { PageTourButton } from "../../components/PageTourButton";
 import { IconPlus, IconMail, IconPhone, IconWebsite, IconStar } from "../../components/icons";
 import { useVendors } from "../../stores/useVendors";
@@ -38,6 +39,8 @@ export function VendorsScreen() {
       }),
     [vendors, categoryFilter, statusFilter]
   );
+
+  const activeFilterCount = (categoryFilter ? 1 : 0) + (statusFilter ? 1 : 0);
 
   const grouped = useMemo(() => {
     const m = new Map<string, Vendor[]>();
@@ -97,31 +100,33 @@ export function VendorsScreen() {
             </button>
           </div>
 
-          {vendorCategories.length > 0 && (
-            <div className="field" data-tour="vendors-filters">
-              <div className="field__label">Category</div>
+          <FilterPanel activeCount={activeFilterCount} dataTour="vendors-filters">
+            {vendorCategories.length > 0 && (
+              <div className="field" style={{ marginBottom: 12 }}>
+                <div className="field__label">Category</div>
+                <ChipRow>
+                  <Chip active={!categoryFilter} onClick={() => setCategoryFilter("")}>All</Chip>
+                  {vendorCategories.map((c) => (
+                    <Chip key={c} active={categoryFilter === c} onClick={() => setCategoryFilter((f) => (f === c ? "" : c))}>
+                      {c}
+                    </Chip>
+                  ))}
+                </ChipRow>
+              </div>
+            )}
+
+            <div className="field" style={{ marginBottom: 0 }}>
+              <div className="field__label">Status</div>
               <ChipRow>
-                <Chip active={!categoryFilter} onClick={() => setCategoryFilter("")}>All</Chip>
-                {vendorCategories.map((c) => (
-                  <Chip key={c} active={categoryFilter === c} onClick={() => setCategoryFilter((f) => (f === c ? "" : c))}>
-                    {c}
+                <Chip active={!statusFilter} onClick={() => setStatusFilter("")}>All</Chip>
+                {VENDOR_STATUSES.map((s) => (
+                  <Chip key={s} active={statusFilter === s} dotColor={VENDOR_STATUS_COLOR[s]} onClick={() => setStatusFilter((f) => (f === s ? "" : s))}>
+                    {VENDOR_STATUS_LABEL[s]}
                   </Chip>
                 ))}
               </ChipRow>
             </div>
-          )}
-
-          <div className="field">
-            <div className="field__label">Status</div>
-            <ChipRow>
-              <Chip active={!statusFilter} onClick={() => setStatusFilter("")}>All</Chip>
-              {VENDOR_STATUSES.map((s) => (
-                <Chip key={s} active={statusFilter === s} dotColor={VENDOR_STATUS_COLOR[s]} onClick={() => setStatusFilter((f) => (f === s ? "" : s))}>
-                  {VENDOR_STATUS_LABEL[s]}
-                </Chip>
-              ))}
-            </ChipRow>
-          </div>
+          </FilterPanel>
 
           {grouped.length === 0 ? (
             <div className="card" style={{ textAlign: "center" }}>

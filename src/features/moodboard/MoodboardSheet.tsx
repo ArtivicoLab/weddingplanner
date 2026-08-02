@@ -1,8 +1,10 @@
-// Add/edit sheet for a single MoodboardImage. imageUrl is always an external
-// link (no upload pipeline) — a broken link just renders a broken-image icon
-// on the grid, no validation/preview beyond a plain <img> tag.
+// Add/edit sheet for a single MoodboardImage. imageUrl is either a pasted
+// external link or a device photo uploaded to Drive (see ImageUrlField) — a
+// broken link just renders a broken-image icon on the grid, no validation/
+// preview beyond a plain <img> tag.
 import { useEffect, useMemo, useState } from "react";
 import { BottomSheet } from "../../components/BottomSheet";
+import { ImageUrlField } from "../../components/ImageUrlField";
 import { useMoodboard } from "../../stores/useMoodboard";
 import { confirmDialog } from "../../stores/useConfirm";
 import { useToast } from "../../stores/useToast";
@@ -67,18 +69,7 @@ export function MoodboardSheet({ open, imageId, onClose }: Props) {
 
   return (
     <BottomSheet open={open} title={editing ? "Edit Image" : "Add Image"} onClose={onClose}>
-      <div className="field">
-        <label className="field__label" htmlFor="moodboard-url">Image URL</label>
-        <input
-          id="moodboard-url"
-          className="input"
-          type="url"
-          autoFocus
-          value={imageUrl}
-          onChange={(e) => setImageUrl(e.target.value)}
-          placeholder="https://…"
-        />
-      </div>
+      <ImageUrlField id="moodboard-url" label="Image URL" value={imageUrl} onChange={setImageUrl} autoFocus />
 
       {imageUrl.trim() && (
         <div

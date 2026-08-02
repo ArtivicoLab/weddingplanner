@@ -364,8 +364,11 @@ export interface StationeryItem {
 
 // ==================== Phase 3 — Decor & Aesthetics ====================
 
-/** An inspiration image on the Moodboard — no upload pipeline (static, no-
-    backend app), so `imageUrl` is always an external link the couple pasted in. */
+/** An inspiration image on the Moodboard. `imageUrl` is a plain string either
+    way, but it's populated one of two ways: a pasted external link, or a
+    device photo uploaded to the couple's own Google Drive (see
+    components/ImageUrlField.tsx + lib/google/drive.ts) — this static,
+    no-backend app has nowhere else to put the actual image bytes. */
 export interface MoodboardImage {
   id: string;
   imageUrl: string;

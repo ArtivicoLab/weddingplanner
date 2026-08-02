@@ -1,0 +1,242 @@
+// Live wedding countdown, precise to the millisecond — the emotional
+// centerpiece of both the Wedding screen's hero and the Dashboard's
+// full-width Days-to-go band (only one route is mounted at a time, so the
+// 60fps tick never runs twice).
+//
+// Ticks on requestAnimationFrame, not setInterval: the milliseconds readout
+// should roll as fast as the display can paint, and rAF pauses for free in
+// backgrounded tabs. The 60fps re-render is confined to THIS small subtree —
+// parents pass the target once and never re-render from the tick.
+//
+// prefers-reduced-motion: the whole point of the ms readout is rapid visual
+// change, which is exactly what that setting asks to avoid — so it drops to
+// a once-per-second setInterval tick and hides the milliseconds entirely
+// rather than freezing them (a stuck ".000" reads as broken).
+//
+// Once the moment passes, the same clock counts UP from "I do" instead of
+// showing a dash — a wedding app's countdown shouldn't die at zero.
+//
+// Every minute rollover (and once on mount) the hero variant throws a petal
+// splash — a one-shot radial burst of the same pastel petal art the ambient
+// PetalFall layer uses, so the two effects read as one system. Same
+// remove-after-animation pattern as LockGatedButton's confetti.
+import { useEffect, useMemo, useRef, useState } from "react";
+import { fromISO, isValidISO } from "../lib/dates";
+
+interface Parts {
+  past: boolean; // true once the wedding moment has passed (clock counts up)
+  days: number;
+  hours: string; // zero-padded for stable-width display
+  minutes: string;
+  seconds: string;
+  ms: string; // 3 digits
+}
+
+/** Epoch ms of the wedding moment — midnight of weddingDate unless a valid
+    "HH:mm" weddingTime moves it later into the day. */
+export function weddingMoment(weddingDate: string, weddingTime: string): number | null {
+  if (!weddingDate || !isValidISO(weddingDate)) return null;
+  const d = fromISO(weddingDate);
+  const m = /^(\d{1,2}):(\d{2})$/.exec(weddingTime);
+  if (m) d.setHours(Number(m[1]), Number(m[2]), 0, 0);
+  return d.getTime();
+}
+
+function split(target: number, now: number): Parts {
+  const past = now >= target;
+  const diff = Math.abs(target - now);
+  const days = Math.floor(diff / 86_400_000);
+  const hours = Math.floor(diff / 3_600_000) % 24;
+  const minutes = Math.floor(diff / 60_000) % 60;
+  const seconds = Math.floor(diff / 1000) % 60;
+  const ms = diff % 1000;
+  return {
+    past,
+    days,
+    hours: String(hours).padStart(2, "0"),
+    minutes: String(minutes).padStart(2, "0"),
+    seconds: String(seconds).padStart(2, "0"),
+    ms: String(ms).padStart(3, "0"),
+  };
+}
+
+const reduced = () =>
+  typeof window !== "undefined" &&
+  window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+
+// Same six pastels as PetalFall's PALETTE (base fading to edge) so the burst
+// and the ambient fall read as one flower system, not two effects.
+const PETAL_COLORS = [
+  { base: "#fdf4e4", edge: "#f2a8bd" }, // blush pink
+  { base: "#fdf1e8", edge: "#e8798f" }, // deep rose
+  { base: "#fdf6e6", edge: "#f6bd8e" }, // peach
+  { base: "#fefaee", edge: "#eee0bc" }, // cream
+  { base: "#fbf3f6", edge: "#d3aada" }, // lilac
+  { base: "#f4f8fd", edge: "#bad0ec" }, // powder blue
+];
+
+// PetalFall's almond petal outline — the simplest of the six reference
+// shapes, ideal at burst size where fine vein detail would just shimmer.
+const PETAL_PATH = "M50 2c27 29 39 66 0 117C11 68 23 31 50 2Z";
+
+interface BurstPiece {
+  dx: number; // final x offset, px
+  dy: number; // final y offset, px
+  rot: number; // total tumble, deg
+  size: number; // px
+  delay: number; // ms stagger
+  color: (typeof PETAL_COLORS)[number];
+}
+
+function makeBurst(): BurstPiece[] {
+  const n = 16;
+  return Array.from({ length: n }, (_, i) => {
+    // Even fan around the circle, jittered — pure chance clumps at n=16.
+    const angle = (i / n) * Math.PI * 2 + (Math.random() - 0.5) * 0.5;
+    const dist = 90 + Math.random() * 110;
+    return {
+      dx: Math.cos(angle) * dist * 1.25, // wider than tall: the clock strip is a horizontal stage
+      dy: Math.sin(angle) * dist - 30, // biased upward; gravity is in the keyframes' tail
+      rot: (Math.random() > 0.5 ? 1 : -1) * (140 + Math.random() * 320),
+      size: 14 + Math.random() * 14,
+      delay: Math.random() * 120,
+      color: PETAL_COLORS[i % PETAL_COLORS.length],
+    };
+  });
+}
+
+function PetalBurst({ id }: { id: number }) {
+  const pieces = useMemo(makeBurst, []);
+  return (
+    <span className="wcd__burst" aria-hidden>
+      {pieces.map((p, i) => {
+        const gid = `wcdp-${id}-${i}`;
+        return (
+          <span
+            key={i}
+            className="wcd__petal"
+            style={{
+              width: p.size,
+              height: p.size * 1.22,
+              animationDelay: `${p.delay}ms`,
+              ["--dx" as string]: `${p.dx}px`,
+              ["--dy" as string]: `${p.dy}px`,
+              ["--rot" as string]: `${p.rot}deg`,
+            }}
+          >
+            <svg viewBox="0 0 100 122" width="100%" height="100%" focusable="false" aria-hidden>
+              <defs>
+                <radialGradient id={gid} cx="50%" cy="92%" r="95%">
+                  <stop offset="0%" stopColor={p.color.base} />
+                  <stop offset="100%" stopColor={p.color.edge} />
+                </radialGradient>
+              </defs>
+              <path d={PETAL_PATH} fill={`url(#${gid})`} />
+            </svg>
+          </span>
+        );
+      })}
+    </span>
+  );
+}
+
+function useCountdown(target: number | null): Parts | null {
+  const [parts, setParts] = useState<Parts | null>(() =>
+    target === null ? null : split(target, Date.now())
+  );
+
+  useEffect(() => {
+    if (target === null) {
+      setParts(null);
+      return;
+    }
+    if (reduced()) {
+      setParts(split(target, Date.now()));
+      const iv = setInterval(() => setParts(split(target, Date.now())), 1000);
+      return () => clearInterval(iv);
+    }
+    let raf = 0;
+    const tick = () => {
+      setParts(split(target, Date.now()));
+      raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [target]);
+
+  return parts;
+}
+
+interface Props {
+  weddingDate: string;
+  weddingTime: string;
+}
+
+export function WeddingCountdown({ weddingDate, weddingTime }: Props) {
+  const target = weddingMoment(weddingDate, weddingTime);
+  const parts = useCountdown(target);
+  const noMs = reduced();
+
+  // Petal splash: once on mount, then again at every minute rollover.
+  // Tracked by an incrementing id so each burst remounts fresh pieces.
+  const [burstId, setBurstId] = useState(0);
+  const lastMinute = useRef<string | null>(null);
+  const minute = parts ? `${parts.hours}:${parts.minutes}` : null;
+  useEffect(() => {
+    if (minute === null || reduced()) return;
+    if (lastMinute.current !== minute) {
+      lastMinute.current = minute;
+      setBurstId((n) => n + 1);
+    }
+  }, [minute]);
+
+  if (!parts) return null;
+
+  const isWeddingDay = parts.past && parts.days === 0;
+  const caption = parts.past
+    ? isWeddingDay
+      ? "Today's the day — every second counts"
+      : "Married, and still counting"
+    : "until \"I do\"";
+
+  return (
+    <div className={`wcd${parts.past ? " wcd--past" : ""}`} role="timer" aria-live="off">
+      {burstId > 0 && <PetalBurst key={burstId} id={burstId} />}
+      <div className="wcd__days">
+        {/* two glints orbiting the numeral on different periods/directions —
+            with the halo, shimmer, blink, and minute splash all running on
+            mutually prime-ish periods, the composition never visibly loops */}
+        <span className="wcd__orbit wcd__orbit--a" aria-hidden><span className="wcd__glint" /></span>
+        <span className="wcd__orbit wcd__orbit--b" aria-hidden><span className="wcd__glint wcd__glint--lav" /></span>
+        <span className="wcd__daysnum">{parts.days}</span>
+        <span className="wcd__dayslabel">
+          {parts.days === 1 ? "day" : "days"}
+          <em>{caption}</em>
+        </span>
+      </div>
+      <div className="wcd__clock">
+        <span className="wcd__cell">
+          <span className="wcd__cellnum">{parts.hours}</span>
+          <span className="wcd__celllabel">hrs</span>
+        </span>
+        <span className="wcd__colon" aria-hidden>:</span>
+        <span className="wcd__cell">
+          <span className="wcd__cellnum">{parts.minutes}</span>
+          <span className="wcd__celllabel">min</span>
+        </span>
+        <span className="wcd__colon" aria-hidden>:</span>
+        <span className="wcd__cell">
+          {/* key remount pops a tiny scale animation on each new second */}
+          <span className="wcd__cellnum wcd__cellnum--pop" key={parts.seconds}>{parts.seconds}</span>
+          <span className="wcd__celllabel">sec</span>
+        </span>
+        {!noMs && (
+          <span className="wcd__cell wcd__cell--ms">
+            <span className="wcd__cellnum wcd__cellnum--ms">.{parts.ms}</span>
+            <span className="wcd__celllabel">ms</span>
+          </span>
+        )}
+      </div>
+    </div>
+  );
+}

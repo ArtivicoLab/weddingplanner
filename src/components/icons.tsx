@@ -93,6 +93,7 @@ import {
   LogOut,
   Bath,
   Plug,
+  Upload,
   type LucideIcon,
 } from "lucide-react";
 
@@ -118,6 +119,7 @@ export const IconUnlock = LockOpen;
 export const IconCompass = Compass;
 export const IconTag = Tag;
 export const IconTrash = Trash2;
+export const IconUpload = Upload;
 export const IconEdit = Pencil;
 export const IconArrowRight = ArrowRight;
 export const IconSun = Sun;

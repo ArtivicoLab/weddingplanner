@@ -3,8 +3,9 @@
 // no-local-draft-state pattern SettingsScreen already uses: every field is
 // wired directly to useSettings().update(...), nothing buffered locally.
 import { IconWedding } from "../../components/icons";
+import { WeddingCountdown } from "../../components/WeddingCountdown";
 import { useSettings } from "../../stores/useSettings";
-import { daysBetween, fromISO, format, todayISO, isValidISO } from "../../lib/dates";
+import { fromISO, format, isValidISO } from "../../lib/dates";
 import { money } from "../../lib/ui";
 import type { Settings } from "../../lib/types";
 
@@ -36,16 +37,7 @@ export function WeddingScreen() {
     update,
   } = useSettings();
 
-  const today = todayISO();
-  const daysUntil = weddingDate && isValidISO(weddingDate) ? daysBetween(today, weddingDate) : null;
-  const countdownLabel =
-    daysUntil === null
-      ? "Set your wedding date below to start the countdown."
-      : daysUntil > 0
-        ? `${daysUntil} day${daysUntil === 1 ? "" : "s"} to go`
-        : daysUntil === 0
-          ? "Today's the day!"
-          : `${Math.abs(daysUntil)} day${Math.abs(daysUntil) === 1 ? "" : "s"} ago`;
+  const hasDate = !!weddingDate && isValidISO(weddingDate);
 
   return (
     <div>
@@ -55,17 +47,22 @@ export function WeddingScreen() {
       <div className="hero" style={{ marginBottom: "var(--sp-4)" }} data-tour="wedding-hero">
         <div className="hero-body">
           <div className="hero-top">
-            <div>
+            <div style={{ flex: 1, minWidth: 0 }}>
               <div className="stat">
                 <div className="k">
                   {partner1Name || partner2Name
                     ? `${partner1Name || "Partner 1"} & ${partner2Name || "Partner 2"}`
                     : "Your wedding"}
                 </div>
-                <div className="v" style={{ fontSize: 22 }}>{countdownLabel}</div>
+                {!hasDate && (
+                  <div className="v" style={{ fontSize: 22 }}>
+                    Set your wedding date below to start the countdown.
+                  </div>
+                )}
               </div>
-              {weddingDate && isValidISO(weddingDate) && (
-                <p className="muted fs-13" style={{ marginTop: 6, marginBottom: 0 }}>
+              {hasDate && <WeddingCountdown weddingDate={weddingDate} weddingTime={weddingTime} />}
+              {hasDate && (
+                <p className="muted fs-13" style={{ marginTop: 10, marginBottom: 0 }}>
                   {format(fromISO(weddingDate), "EEEE, MMMM d, yyyy")}
                   {weddingTime ? ` · ${weddingTime}` : ""}
                 </p>
@@ -79,7 +76,7 @@ export function WeddingScreen() {
       </div>
 
       <div className="section-title">The couple</div>
-      <div className="card" data-tour="wedding-names">
+      <div className="card" data-tour="wedding-names" style={{ marginBottom: "var(--sp-4)" }}>
         <div className="field-row">
           <div className="field">
             <label className="field__label" htmlFor="wed-p1">Partner 1</label>
@@ -147,7 +144,7 @@ export function WeddingScreen() {
       </div>
 
       <div className="section-title">Date &amp; time</div>
-      <div className="card">
+      <div className="card" style={{ marginBottom: "var(--sp-4)" }}>
         <div className="field-row">
           <div className="field">
             <label className="field__label" htmlFor="wed-date">Wedding date</label>
@@ -173,7 +170,7 @@ export function WeddingScreen() {
       </div>
 
       <div className="section-title">Venue</div>
-      <div className="card" data-tour="wedding-venue">
+      <div className="card" data-tour="wedding-venue" style={{ marginBottom: "var(--sp-4)" }}>
         <div className="field">
           <label className="field__label" htmlFor="wed-venue-name">Venue name</label>
           <input

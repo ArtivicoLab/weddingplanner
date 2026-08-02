@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { BottomSheet } from "../../components/BottomSheet";
 import { Checkbox } from "../../components/Checkbox";
+import { ImageUrlField } from "../../components/ImageUrlField";
 import { Segmented } from "../../components/Segmented";
 import { useVenueOptions } from "../../stores/useVenueOptions";
 import { useSettings } from "../../stores/useSettings";
@@ -150,10 +151,7 @@ export function VenueOptionSheet({ open, venueId, onClose }: Props) {
         <input id="venue-name" className="input" autoFocus value={name} onChange={(e) => setName(e.target.value)} placeholder="Venue name" />
       </div>
 
-      <div className="field">
-        <label className="field__label" htmlFor="venue-photo">Photo URL</label>
-        <input id="venue-photo" className="input" type="url" value={photoUrl} onChange={(e) => setPhotoUrl(e.target.value)} placeholder="https://…" />
-      </div>
+      <ImageUrlField id="venue-photo" label="Photo URL" value={photoUrl} onChange={setPhotoUrl} />
 
       <div className="field">
         <label className="field__label" htmlFor="venue-address">Address</label>

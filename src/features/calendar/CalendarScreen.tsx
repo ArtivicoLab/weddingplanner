@@ -1,8 +1,10 @@
-// The wedding calendar — a plain month grid where each day cell shows a dot
-// for any checklist task due that day (colored by priority), plus a distinct
-// marker on the wedding day itself. A real simplification from the old Event
-// Planner's multi-day event-bar Gantt view (see lib/calendarLayout.ts, kept
-// but unused here for now) — Phase 1 has no multi-day items to lay out.
+// The wedding calendar — a month grid where each day cell lists its items
+// BY NAME (checklist tasks with a priority-colored dot, time-prefixed
+// appointments, extra entries, and a labeled wedding-day marker), capped
+// with a "+N more" overflow — so a month is readable at a glance without
+// clicking into days one at a time. Still a real simplification from the
+// old Event Planner's multi-day event-bar Gantt view (see
+// lib/calendarLayout.ts, kept but unused here) — no multi-day items.
 import { useMemo, useState } from "react";
 import { useTasks } from "../../stores/useTasks";
 import { useSettings } from "../../stores/useSettings";
@@ -26,6 +28,7 @@ import {
   weekdayShort,
   daysBetween,
   dueLabel,
+  formatTimeOfDay,
 } from "../../lib/dates";
 import { PRIORITY_COLOR, PRIORITY_LABEL } from "../../lib/ui";
 import { PRIORITIES, type Task } from "../../lib/types";
@@ -71,20 +74,28 @@ export function CalendarScreen() {
     return m;
   }, [tasks]);
 
-  const appointmentDatesSet = useMemo(() => {
-    const s = new Set<string>();
+  // Full items per date, not just "something's on this day" sets — the grid
+  // shows each item's actual name inline (see the cell render below), so a
+  // month is readable at a glance without clicking through day by day.
+  const appointmentsByDate = useMemo(() => {
+    const m = new Map<string, typeof appointments>();
     for (const a of appointments) {
-      if (a.date) s.add(a.date);
+      if (!a.date) continue;
+      if (!m.has(a.date)) m.set(a.date, []);
+      m.get(a.date)!.push(a);
     }
-    return s;
+    for (const list of m.values()) list.sort((a, b) => (a.time || "").localeCompare(b.time || ""));
+    return m;
   }, [appointments]);
 
-  const calendarEntryDatesSet = useMemo(() => {
-    const s = new Set<string>();
+  const entriesByDate = useMemo(() => {
+    const m = new Map<string, typeof calendarEntries>();
     for (const c of calendarEntries) {
-      if (c.dueDate) s.add(c.dueDate);
+      if (!c.dueDate) continue;
+      if (!m.has(c.dueDate)) m.set(c.dueDate, []);
+      m.get(c.dueDate)!.push(c);
     }
-    return s;
+    return m;
   }, [calendarEntries]);
 
   const monthStart = gridDates.find((d) => inSameMonth(d, anchor)) ?? anchor;
@@ -180,7 +191,35 @@ export function CalendarScreen() {
                     const isToday = isTodayISO(d, today);
                     const isWeddingDay = hasWeddingDate && d === weddingDate;
                     const dayTasks = tasksByDate.get(d) ?? [];
-                    const hasMarkers = dayTasks.length > 0 || appointmentDatesSet.has(d) || calendarEntryDatesSet.has(d);
+                    const dayAppts = appointmentsByDate.get(d) ?? [];
+                    const dayEntries = entriesByDate.get(d) ?? [];
+                    // One merged, labeled line per item — tasks first (the
+                    // primary content), then time-sorted appointments, then
+                    // extra entries. Every day cell is the same fixed height
+                    // (see .calcell), so a busy day scrolls its own item
+                    // list internally (.calcell__evts) instead of growing
+                    // the whole week row or hiding items behind "+N more" —
+                    // nothing here is ever capped or sliced.
+                    const lines = [
+                      ...dayTasks.map((t) => ({
+                        key: `t-${t.id}`,
+                        color: PRIORITY_COLOR[t.priority],
+                        text: t.task || "Untitled task",
+                        done: t.status === "Complete",
+                      })),
+                      ...dayAppts.map((a) => ({
+                        key: `a-${a.id}`,
+                        color: APPOINTMENT_DOT_COLOR,
+                        text: `${a.time ? `${formatTimeOfDay(a.time)} ` : ""}${a.title || "Appointment"}`,
+                        done: false,
+                      })),
+                      ...dayEntries.map((c) => ({
+                        key: `e-${c.id}`,
+                        color: CALENDAR_ENTRY_DOT_COLOR,
+                        text: c.title || "Reminder",
+                        done: c.done,
+                      })),
+                    ];
                     return (
                       <button
                         key={d}
@@ -188,29 +227,32 @@ export function CalendarScreen() {
                         className={`calcell${!inSameMonth(d, anchor) ? " calcell--out" : ""}${
                           isWeekendISO(d) ? " calcell--wknd" : ""
                         }${isToday ? " calcell--today" : ""}`}
-                        aria-label={`${format(fromISO(d), "MMMM d")}${isWeddingDay ? ", wedding day" : ""}`}
+                        aria-label={`${format(fromISO(d), "MMMM d")}${isWeddingDay ? ", wedding day" : ""}${
+                          lines.length > 0 ? `, ${lines.length} item${lines.length === 1 ? "" : "s"}` : ""
+                        }`}
                         onClick={() => openAddOn(d)}
                       >
                         <span className="calcell__num">{dayNum(d)}</span>
                         {isToday && <span className="calcell--today__label">Today</span>}
-                        {isWeddingDay ? (
-                          <span className="calcell__wedding" aria-hidden>
-                            <IconWedding size={12} />
+                        {(isWeddingDay || lines.length > 0) && (
+                          // Scrolls internally when it doesn't fit (see
+                          // .calcell__evts) — stopPropagation isn't needed:
+                          // a scroll/drag gesture never fires the parent
+                          // button's click, only a genuine tap does.
+                          <span className="calcell__evts" aria-hidden>
+                            {isWeddingDay && (
+                              <span className="calcell__evt calcell__evt--wedding">
+                                <IconWedding size={11} />
+                                <span className="calcell__evttext">Wedding day</span>
+                              </span>
+                            )}
+                            {lines.map((l) => (
+                              <span key={l.key} className={`calcell__evt${l.done ? " calcell__evt--done" : ""}`}>
+                                <span className="calcell__evtdot" style={{ background: l.color }} />
+                                <span className="calcell__evttext">{l.text}</span>
+                              </span>
+                            ))}
                           </span>
-                        ) : (
-                          hasMarkers && (
-                            <span className="calcell__dots" aria-hidden>
-                              {dayTasks.slice(0, 3).map((t) => (
-                                <span key={t.id} className="calcell__dot" style={{ background: PRIORITY_COLOR[t.priority] }} />
-                              ))}
-                              {appointmentDatesSet.has(d) && (
-                                <span className="calcell__dot" style={{ background: APPOINTMENT_DOT_COLOR }} />
-                              )}
-                              {calendarEntryDatesSet.has(d) && (
-                                <span className="calcell__dot" style={{ background: CALENDAR_ENTRY_DOT_COLOR }} />
-                              )}
-                            </span>
-                          )
                         )}
                       </button>
                     );

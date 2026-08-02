@@ -37,6 +37,7 @@ import type {
   Speech,
   StationeryItem,
   Task,
+  Settings,
   TransportBooking,
   Vendor,
   VendorCandidate,
@@ -85,6 +86,39 @@ export interface Seed {
 // way markWinner() on the real Venue Comparison screen keeps the two in sync.
 const WINNER_VENUE_NAME = "The Ivy Garden Estate";
 const WINNER_VENUE_ADDRESS = "482 Blossom Lane, Napa, CA";
+
+// The demo wedding profile shown behind the sample data — applied to the
+// Settings store in-memory only (see bootstrap.ts's applyDemoProfile), never
+// persisted to IndexedDB, same "memory-only" rule the 32 sample collections
+// above already follow. Couple names/venue match the sample guest list and
+// venue comparison "winner" above so the demo reads as one consistent story.
+//
+// The date is deliberately always 1-3 days out — NOT the ~4-months-out
+// window the tasks/expenses above are scaled around (rewriting that whole
+// timeline to cluster near an imminent date was out of scope here) — so the
+// dashboard countdown, calendar wedding-day marker, and Wedding Day Guide's
+// day-of state stay exercised while testing. Known rough edge: some sample
+// tasks/vendor due dates will land after this near date; that's an accepted
+// side effect of not touching the rest of the timeline, not a bug to chase.
+// It re-derives from today() every time this runs, so it keeps advancing on
+// its own with no scheduled job needed. Which of 1/2/3 days is picked is a
+// hash of today's own date (not Math.random()) so it's stable across
+// re-renders within a day but still varies day to day.
+export function buildDemoSettings(): Partial<Settings> {
+  const today = todayISO();
+  let hash = 0;
+  for (let i = 0; i < today.length; i++) hash = (hash * 31 + today.charCodeAt(i)) >>> 0;
+  const daysOut = 1 + (hash % 3); // always 1, 2, or 3 days out
+  return {
+    partner1Name: "Jamie Rivera",
+    partner2Name: "Alex Chen",
+    weddingDate: addDaysISO(today, daysOut),
+    weddingTime: "14:00",
+    venueName: WINNER_VENUE_NAME,
+    venueAddress: WINNER_VENUE_ADDRESS,
+    totalBudget: 22000,
+  };
+}
 
 export function buildSample(): Seed {
   const ts = nowIso();

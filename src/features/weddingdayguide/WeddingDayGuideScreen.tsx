@@ -80,9 +80,20 @@ export function WeddingDayGuideScreen() {
   );
 
   const receptionRooms = useMemo(() => rooms.filter((r) => r.occasion === "Reception"), [rooms]);
+  const seatedByRoom = useMemo(() => {
+    const m = new Map<string, number>();
+    for (const g of guests) {
+      if (g.receptionRoomId) m.set(g.receptionRoomId, (m.get(g.receptionRoomId) ?? 0) + 1);
+    }
+    return m;
+  }, [guests]);
   const receptionSeatedCount = useMemo(
     () => guests.filter((g) => g.receptionRoomId).length,
     [guests]
+  );
+  const receptionOpenSeats = useMemo(
+    () => receptionRooms.reduce((a, r) => a + Math.max(0, r.seats - (seatedByRoom.get(r.id) ?? 0)), 0),
+    [receptionRooms, seatedByRoom]
   );
 
   const hasAnyContent =
@@ -335,19 +346,37 @@ export function WeddingDayGuideScreen() {
               <div className="card"><p className="muted fs-13" style={{ margin: 0 }}>No reception tables set up yet.</p></div>
             ) : (
               <div className="card">
-                <p className="fs-13" style={{ margin: "0 0 10px" }}>
-                  <b className="txt-strong">{receptionRooms.length}</b> table{receptionRooms.length === 1 ? "" : "s"} ·{" "}
-                  <b className="txt-strong">{receptionSeatedCount}</b> guest{receptionSeatedCount === 1 ? "" : "s"} seated.
-                  The full floor plan and seat-by-seat assignments live on the Seating screen — this is a summary
-                  only, not a printable floor plan.
+                <div className="guide-seatstats">
+                  <span><b className="txt-strong">{receptionRooms.length}</b> table{receptionRooms.length === 1 ? "" : "s"}</span>
+                  <span><b className="txt-strong">{receptionSeatedCount}</b> guest{receptionSeatedCount === 1 ? "" : "s"} seated</span>
+                  {receptionOpenSeats > 0 ? (
+                    <span className="guide-seatstats__open">
+                      <b>{receptionOpenSeats}</b> open seat{receptionOpenSeats === 1 ? "" : "s"}
+                    </span>
+                  ) : (
+                    <span className="guide-seatstats__full">Every seat filled</span>
+                  )}
+                </div>
+                <div className="guide-tablegrid">
+                  {receptionRooms.map((r) => {
+                    const seated = seatedByRoom.get(r.id) ?? 0;
+                    const open = Math.max(0, r.seats - seated);
+                    return (
+                      <div key={r.id} className={`guide-tabletile${open > 0 ? " guide-tabletile--open" : ""}`}>
+                        <span className="guide-tabletile__row">
+                          <span className="guide-tabletile__name">{r.name || "Unnamed table"}</span>
+                          <span className="guide-tabletile__count">{seated}/{r.seats}</span>
+                        </span>
+                        <span className="guide-tabletile__bar" aria-hidden>
+                          <span style={{ width: `${r.seats > 0 ? Math.min(100, (seated / r.seats) * 100) : 0}%` }} />
+                        </span>
+                      </div>
+                    );
+                  })}
+                </div>
+                <p className="muted fs-13" style={{ margin: "12px 0 0" }}>
+                  Seat-by-seat assignments and the floor plan live on the Seating screen.
                 </p>
-                <ul style={{ margin: 0, paddingLeft: 20 }}>
-                  {receptionRooms.map((r) => (
-                    <li key={r.id} className="fs-13" style={{ marginBottom: 4 }}>
-                      {r.name || "Unnamed table"} — {guests.filter((g) => g.receptionRoomId === r.id).length}/{r.seats} seated
-                    </li>
-                  ))}
-                </ul>
               </div>
             )}
           </section>

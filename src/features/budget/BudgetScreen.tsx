@@ -5,6 +5,7 @@
 import { useMemo, useState } from "react";
 import { EmptyState } from "../../components/EmptyState";
 import { CountUp } from "../../components/CountUp";
+import { FilterPanel } from "../../components/FilterPanel";
 import { PageTourButton } from "../../components/PageTourButton";
 import { Donut, Bars, GroupedBars } from "../../components/Charts";
 import { IconBudget, IconPlus, IconReceipt, IconTrash } from "../../components/icons";
@@ -65,6 +66,8 @@ export function BudgetScreen() {
   );
 
   const totalContributed = useMemo(() => contributors.reduce((a, c) => a + (c.amount || 0), 0), [contributors]);
+
+  const activeFilterCount = (categoryFilter ? 1 : 0) + (occasionFilter !== "__all" ? 1 : 0);
 
   const filteredExpenses = useMemo(() => {
     const list = expenses.filter((ex) => {
@@ -180,7 +183,7 @@ export function BudgetScreen() {
       </div>
 
       {expenses.length > 0 && (
-        <div style={{ marginBottom: "var(--sp-4)" }}>
+        <FilterPanel activeCount={activeFilterCount}>
           {expenseCategories.length > 0 && (
             <div className="field" style={{ marginBottom: 10 }}>
               <label className="field__label">Category</label>
@@ -206,7 +209,7 @@ export function BudgetScreen() {
               ))}
             </ChipRow>
           </div>
-        </div>
+        </FilterPanel>
       )}
 
       {expenses.length === 0 ? (

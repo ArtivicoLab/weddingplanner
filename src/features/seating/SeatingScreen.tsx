@@ -45,6 +45,7 @@ import {
   IconFireExit,
   IconOutlet,
   IconFloorPlanOther,
+  IconUpload,
 } from "../../components/icons";
 import { seatPositions } from "../../lib/seating";
 import { formatTimeOfDay } from "../../lib/dates";
@@ -58,6 +59,7 @@ import {
   type Room,
   type RoomShape,
 } from "../../lib/types";
+import { GuestCsvImportSheet } from "../guests/GuestCsvImportSheet";
 
 const FLOOR_PLAN_ICON: Record<FloorPlanElementKind, typeof IconDanceFloor> = {
   DanceFloor: IconDanceFloor,
@@ -240,6 +242,7 @@ export function SeatingScreen() {
   const [elementForm, setElementForm] = useState<{ open: boolean; elementId: string | null }>({ open: false, elementId: null });
   const [layoutOpen, setLayoutOpen] = useState(false);
   const [addGuestOpen, setAddGuestOpen] = useState(false);
+  const [csvImportOpen, setCsvImportOpen] = useState(false);
   const [seatPicker, setSeatPicker] = useState<{ roomId: string; seatIndex: number } | null>(null);
   const [roomPicker, setRoomPicker] = useState<{ guestId: string } | null>(null);
   const [guestEditor, setGuestEditor] = useState<{ guestId: string } | null>(null);
@@ -438,6 +441,9 @@ export function SeatingScreen() {
         <button className="btn btn--ghost btn--auto" onClick={() => setAddGuestOpen(true)}>
           <IconPlus size={16} /> Add Guest
         </button>
+        <button className="btn btn--ghost btn--auto" onClick={() => setCsvImportOpen(true)}>
+          <IconUpload size={16} /> Import CSV
+        </button>
         <button className="btn btn--ghost btn--auto" onClick={() => setElementForm({ open: true, elementId: null })}>
           <IconPlus size={16} /> Add Landmark
         </button>
@@ -475,7 +481,9 @@ export function SeatingScreen() {
             {occasionRooms.map((room) => {
               const live = drag && drag.roomId === room.id ? drag : room;
               const seats = seatPositions(room.shape, room.seats);
-              const seatedHere = guests.filter((g) => g[roomIdKey] === room.id).length;
+              const roster = guests
+                .filter((g) => g[roomIdKey] === room.id)
+                .sort((a, b) => a[seatIndexKey] - b[seatIndexKey]);
               return (
                 <div
                   key={room.id}
@@ -487,28 +495,53 @@ export function SeatingScreen() {
                     onPointerDown={(e) => startDrag(room, e)}
                   >
                     <span className="seatroom__name">{room.name || "Untitled room"}</span>
-                    <span className="seatroom__count">{seatedHere}/{room.seats} seated</span>
+                    <span className="seatroom__count">{roster.length}/{room.seats} seated</span>
                   </div>
                   {seats.map((pt, i) => {
                     const occupant = occupantOf(room.id, i);
+                    const num = occupant ? guestNumber.get(occupant.id) : undefined;
+                    const numDigits = num !== undefined ? String(num).length : 0;
                     return (
                       <button
                         key={i}
-                        className={`seat ${occupant ? "seat--filled" : "seat--empty"}`}
+                        className={`seat ${occupant ? "seat--filled" : "seat--empty"}${numDigits >= 3 ? " seat--wide" : ""}`}
                         style={{
                           left: `${pt.xPct}%`,
                           top: `${pt.yPct}%`,
                           background: occupant ? hashColor(occupant.id, PICKABLE_CATEGORY_COLORS) : undefined,
                         }}
-                        title={occupant ? `${guestNumber.get(occupant.id)} · ${occupant.name}` : `Empty seat ${i + 1}`}
+                        data-tip={occupant ? occupant.name || "Unnamed guest" : `Empty seat ${i + 1}`}
+                        aria-label={
+                          occupant
+                            ? `${occupant.name || "Unnamed guest"}, seat ${i + 1}`
+                            : `Empty seat ${i + 1}`
+                        }
                         onClick={() =>
                           occupant ? setGuestEditor({ guestId: occupant.id }) : setSeatPicker({ roomId: room.id, seatIndex: i })
                         }
                       >
-                        {occupant ? guestNumber.get(occupant.id) : <IconPlus size={13} />}
+                        {occupant ? num : <IconPlus size={13} />}
                       </button>
                     );
                   })}
+                  {/* Hover-only roster (desktop pointers; see the (hover)
+                      media gate in base.css). Mobile gets the same list by
+                      tapping the table — RoomFormSheet shows it. aria-hidden:
+                      it duplicates what the seats' own aria-labels and the
+                      sheet already expose. */}
+                  {roster.length > 0 && (
+                    <div className="seatroom__roster" aria-hidden>
+                      <div className="seatroom__rostertitle">
+                        {room.name || "Untitled room"} · {roster.length}/{room.seats}
+                      </div>
+                      {roster.map((g) => (
+                        <div key={g.id} className="seatroom__rosterrow">
+                          <span className="seatroom__rosterseat">{g[seatIndexKey] + 1}</span>
+                          <span className="seatroom__rostername">{g.name || "Unnamed guest"}</span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
                 </div>
               );
             })}
@@ -553,7 +586,7 @@ export function SeatingScreen() {
                     label={g.arrived ? `Mark ${g.name || "guest"} as not arrived` : `Mark ${g.name || "guest"} as arrived`}
                   />
                   <button
-                    className="guestrow__avatar"
+                    className={`guestrow__avatar${String(guestNumber.get(g.id)).length >= 3 ? " guestrow__avatar--wide" : ""}`}
                     style={{ background: hashColor(g.id, PICKABLE_CATEGORY_COLORS), border: "none" }}
                     onClick={() => setGuestEditor({ guestId: g.id })}
                     aria-label={`Edit ${g.name}`}
@@ -590,6 +623,14 @@ export function SeatingScreen() {
       <RoomFormSheet
         open={roomForm.open}
         room={roomForm.roomId ? occasionRooms.find((r) => r.id === roomForm.roomId) ?? null : null}
+        seated={
+          roomForm.roomId
+            ? guests
+                .filter((g) => g[roomIdKey] === roomForm.roomId)
+                .sort((a, b) => a[seatIndexKey] - b[seatIndexKey])
+                .map((g) => ({ seatNo: g[seatIndexKey] + 1, name: g.name || "Unnamed guest" }))
+            : []
+        }
         existingCount={occasionRooms.length}
         onSave={(patch, roomId) => {
           if (roomId) {
@@ -655,6 +696,31 @@ export function SeatingScreen() {
           showToast({ message: `${name} added to guest list` });
         }}
         onClose={() => setAddGuestOpen(false)}
+      />
+
+      <GuestCsvImportSheet
+        open={csvImportOpen}
+        onImport={(rows) => {
+          for (const r of rows) {
+            addGuest({
+              name: r.name,
+              [roomIdKey]: "",
+              [seatIndexKey]: -1,
+              ...(r.email ? { email: r.email } : {}),
+              ...(r.phone ? { phone: r.phone } : {}),
+              ...(r.rsvp ? { rsvp: r.rsvp } : {}),
+              ...(r.mealPreference ? { mealPreference: r.mealPreference } : {}),
+              ...(r.guestTag ? { guestTag: r.guestTag } : {}),
+              ...(r.notes ? { notes: r.notes } : {}),
+              ...(r.isChild !== undefined ? { isChild: r.isChild } : {}),
+            } as Partial<Guest>);
+          }
+          setCsvImportOpen(false);
+          showToast({
+            message: `Imported ${rows.length} guest${rows.length === 1 ? "" : "s"} — unseated. Assign seats from the floor plan or Guest Key below.`,
+          });
+        }}
+        onClose={() => setCsvImportOpen(false)}
       />
 
       <LayoutSheet open={layoutOpen} onApply={applyLayout} onClose={() => setLayoutOpen(false)} />
@@ -848,6 +914,7 @@ function LayoutSheet({
 function RoomFormSheet({
   open,
   room,
+  seated,
   existingCount,
   onSave,
   onDelete,
@@ -855,6 +922,7 @@ function RoomFormSheet({
 }: {
   open: boolean;
   room: Room | null;
+  seated: { seatNo: number; name: string }[];
   existingCount: number;
   onSave: (patch: { name: string; shape: RoomShape; seats: number }, roomId: string | null) => void;
   onDelete: () => void;
@@ -909,6 +977,22 @@ function RoomFormSheet({
           onChange={(e) => setSeats(Math.max(1, Math.min(24, Number(e.target.value) || 1)))}
         />
       </div>
+      {/* The tap equivalent of the desktop hover roster: on a phone there's
+          no hover, and tapping the table lands here — so the full who-sits-
+          where list lives in this sheet too. */}
+      {room && seated.length > 0 && (
+        <div className="field">
+          <div className="field__label">Seated here ({seated.length}/{room.seats})</div>
+          <div className="roomroster">
+            {seated.map((s) => (
+              <div key={`${s.seatNo}-${s.name}`} className="roomroster__row">
+                <span className="roomroster__seat">{s.seatNo}</span>
+                <span className="roomroster__name">{s.name}</span>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
       <button
         className={`btn btn--primary${room ? " btn--stack" : ""}`}
         disabled={!name.trim()}
@@ -1131,7 +1215,10 @@ function SeatGuestPickerSheet({
               style={{ border: "none", width: "100%", textAlign: "left", cursor: "pointer" }}
               onClick={() => onPick(g.id)}
             >
-              <span className="guestrow__avatar" style={{ background: hashColor(g.id, PICKABLE_CATEGORY_COLORS) }}>
+              <span
+                className={`guestrow__avatar${String(guestNumber.get(g.id)).length >= 3 ? " guestrow__avatar--wide" : ""}`}
+                style={{ background: hashColor(g.id, PICKABLE_CATEGORY_COLORS) }}
+              >
                 {guestNumber.get(g.id)}
               </span>
               <span className="guestrow__body">

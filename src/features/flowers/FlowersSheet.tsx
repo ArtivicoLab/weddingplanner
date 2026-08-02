@@ -2,6 +2,7 @@
 // union as Decor (ToBeDecided/Confirmed/Cancelled).
 import { useEffect, useMemo, useState } from "react";
 import { BottomSheet } from "../../components/BottomSheet";
+import { ImageUrlField } from "../../components/ImageUrlField";
 import { useFlowers } from "../../stores/useFlowers";
 import { confirmDialog } from "../../stores/useConfirm";
 import { useToast } from "../../stores/useToast";
@@ -148,10 +149,7 @@ export function FlowersSheet({ open, itemId, onClose }: Props) {
         <input id="flower-needed" className="input" value={flowersNeeded} onChange={(e) => setFlowersNeeded(e.target.value)} placeholder="e.g. Roses, Peonies" />
       </div>
 
-      <div className="field">
-        <label className="field__label" htmlFor="flower-photo">Photo URL</label>
-        <input id="flower-photo" className="input" type="url" value={photoUrl} onChange={(e) => setPhotoUrl(e.target.value)} placeholder="https://…" />
-      </div>
+      <ImageUrlField id="flower-photo" label="Photo URL" value={photoUrl} onChange={setPhotoUrl} />
 
       <div className="field">
         <label className="field__label" htmlFor="flower-notes">Notes</label>

@@ -2,6 +2,7 @@
 // hardcoded inline (not Settings-list-backed) per CLAUDE.md's build brief.
 import { useEffect, useMemo, useState } from "react";
 import { BottomSheet } from "../../components/BottomSheet";
+import { ImageUrlField } from "../../components/ImageUrlField";
 import { useDecor } from "../../stores/useDecor";
 import { confirmDialog } from "../../stores/useConfirm";
 import { useToast } from "../../stores/useToast";
@@ -164,10 +165,7 @@ export function DecorSheet({ open, itemId, onClose }: Props) {
         </div>
       </div>
 
-      <div className="field">
-        <label className="field__label" htmlFor="decor-photo">Photo URL</label>
-        <input id="decor-photo" className="input" type="url" value={photoUrl} onChange={(e) => setPhotoUrl(e.target.value)} placeholder="https://…" />
-      </div>
+      <ImageUrlField id="decor-photo" label="Photo URL" value={photoUrl} onChange={setPhotoUrl} />
 
       <div className="field">
         <label className="field__label" htmlFor="decor-notes">Notes</label>

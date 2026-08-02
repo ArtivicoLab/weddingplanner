@@ -5,6 +5,7 @@
 import { useMemo, useState } from "react";
 import { EmptyState } from "../../components/EmptyState";
 import { Chip, ChipRow } from "../../components/Chip";
+import { FilterPanel } from "../../components/FilterPanel";
 import { PageTourButton } from "../../components/PageTourButton";
 import { IconPlus } from "../../components/icons";
 import { useAttire } from "../../stores/useAttire";
@@ -71,18 +72,20 @@ export function AttireScreen() {
             </button>
           </div>
 
-          <div className="field" data-tour="attire-filters">
-            <div className="field__label">Occasion</div>
-            <ChipRow>
-              <Chip active={occasionFilter === "__all"} onClick={() => setOccasionFilter("__all")}>All</Chip>
-              <Chip active={occasionFilter === ""} onClick={() => setOccasionFilter((f) => (f === "" ? "__all" : ""))}>General</Chip>
-              {OCCASIONS.map((o) => (
-                <Chip key={o} active={occasionFilter === o} onClick={() => setOccasionFilter((f) => (f === o ? "__all" : o))}>
-                  {OCCASION_LABEL[o]}
-                </Chip>
-              ))}
-            </ChipRow>
-          </div>
+          <FilterPanel activeCount={occasionFilter !== "__all" ? 1 : 0} dataTour="attire-filters">
+            <div className="field" style={{ marginBottom: 0 }}>
+              <div className="field__label">Occasion</div>
+              <ChipRow>
+                <Chip active={occasionFilter === "__all"} onClick={() => setOccasionFilter("__all")}>All</Chip>
+                <Chip active={occasionFilter === ""} onClick={() => setOccasionFilter((f) => (f === "" ? "__all" : ""))}>General</Chip>
+                {OCCASIONS.map((o) => (
+                  <Chip key={o} active={occasionFilter === o} onClick={() => setOccasionFilter((f) => (f === o ? "__all" : o))}>
+                    {OCCASION_LABEL[o]}
+                  </Chip>
+                ))}
+              </ChipRow>
+            </div>
+          </FilterPanel>
 
           {grouped.length === 0 ? (
             <div className="card" style={{ textAlign: "center" }}>

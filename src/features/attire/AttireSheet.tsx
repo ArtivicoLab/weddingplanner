@@ -1,6 +1,7 @@
 // Add/edit sheet for a single AttireItem.
 import { useEffect, useMemo, useState } from "react";
 import { BottomSheet } from "../../components/BottomSheet";
+import { ImageUrlField } from "../../components/ImageUrlField";
 import { useAttire } from "../../stores/useAttire";
 import { confirmDialog } from "../../stores/useConfirm";
 import { useToast } from "../../stores/useToast";
@@ -105,10 +106,7 @@ export function AttireSheet({ open, itemId, onClose }: Props) {
         </select>
       </div>
 
-      <div className="field">
-        <label className="field__label" htmlFor="attire-photo">Photo URL</label>
-        <input id="attire-photo" className="input" type="url" value={photoUrl} onChange={(e) => setPhotoUrl(e.target.value)} placeholder="https://…" />
-      </div>
+      <ImageUrlField id="attire-photo" label="Photo URL" value={photoUrl} onChange={setPhotoUrl} />
 
       <div className="field">
         <label className="field__label" htmlFor="attire-notes">Notes</label>
