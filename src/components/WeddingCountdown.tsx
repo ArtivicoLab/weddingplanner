@@ -3,6 +3,15 @@
 // full-width Days-to-go band (only one route is mounted at a time, so the
 // 60fps tick never runs twice).
 //
+// Visual design: the "wire glint" composition from the owner-supplied
+// countdown_v5_wire_glint.html mockup (2026-08-03) — a centered column of
+// giant serif day numeral + italic "until 'I do'" caption, a 1px
+// proposal→wedding "journey" progress wire with a traveling glint, tracked
+// side labels, and an inline serif HH MM SS clock line. The mockup's hexes
+// are translated to theme tokens per the app's standing mockups-are-specs-
+// not-palettes rule. The proposal date comes from Settings.proposalDate;
+// without one the wire still animates but shows no fill or percent.
+//
 // Ticks on requestAnimationFrame, not setInterval: the milliseconds readout
 // should roll as fast as the display can paint, and rAF pauses for free in
 // backgrounded tabs. The 60fps re-render is confined to THIS small subtree —
@@ -170,9 +179,11 @@ function useCountdown(target: number | null): Parts | null {
 interface Props {
   weddingDate: string;
   weddingTime: string;
+  /** ISO yyyy-mm-dd of the proposal — start of the journey wire. "" = unknown. */
+  proposalDate?: string;
 }
 
-export function WeddingCountdown({ weddingDate, weddingTime }: Props) {
+export function WeddingCountdown({ weddingDate, weddingTime, proposalDate = "" }: Props) {
   const target = weddingMoment(weddingDate, weddingTime);
   const parts = useCountdown(target);
   const noMs = reduced();
@@ -195,48 +206,68 @@ export function WeddingCountdown({ weddingDate, weddingTime }: Props) {
   const isWeddingDay = parts.past && parts.days === 0;
   const caption = parts.past
     ? isWeddingDay
-      ? "Today's the day — every second counts"
-      : "Married, and still counting"
-    : "until \"I do\"";
+      ? "every second counts"
+      : "married, and still counting"
+    : "until";
+
+  // Proposal→wedding journey progress. Recomputed on every tick render —
+  // Date.now() twice per frame is nothing next to the tick itself — and
+  // clamped so a proposal date after the wedding (typo) shows no fill
+  // rather than a nonsense bar.
+  let journeyPct: number | null = null;
+  if (target !== null && proposalDate && isValidISO(proposalDate)) {
+    const start = fromISO(proposalDate).getTime();
+    if (start < target) {
+      journeyPct = Math.min(100, Math.max(0, Math.round(((Date.now() - start) / (target - start)) * 100)));
+    }
+  }
 
   return (
     <div className={`wcd${parts.past ? " wcd--past" : ""}`} role="timer" aria-live="off">
       {burstId > 0 && <PetalBurst key={burstId} id={burstId} />}
       <div className="wcd__days">
-        {/* two glints orbiting the numeral on different periods/directions —
-            with the halo, shimmer, blink, and minute splash all running on
-            mutually prime-ish periods, the composition never visibly loops */}
-        <span className="wcd__orbit wcd__orbit--a" aria-hidden><span className="wcd__glint" /></span>
-        <span className="wcd__orbit wcd__orbit--b" aria-hidden><span className="wcd__glint wcd__glint--lav" /></span>
         <span className="wcd__daysnum">{parts.days}</span>
-        <span className="wcd__dayslabel">
-          {parts.days === 1 ? "day" : "days"}
-          <em>{caption}</em>
+        <span className="wcd__dayscap">
+          {parts.days === 1 ? "day" : "days"} {caption}
+          {!parts.past && <> <em>"I do"</em></>}
         </span>
       </div>
-      <div className="wcd__clock">
-        <span className="wcd__cell">
-          <span className="wcd__cellnum">{parts.hours}</span>
-          <span className="wcd__celllabel">hrs</span>
+      {/* The journey wire: hairline track, accent fill to the elapsed share
+          of proposal→wedding, and a traveling glint (the mockup's signature
+          move). The glint runs even with no proposal date set — the wire
+          stays alive, it just doesn't claim a percent it can't know. */}
+      <div className="wcd__wire" aria-hidden>
+        {journeyPct !== null && <span className="wcd__wirefill" style={{ width: `${journeyPct}%` }} />}
+        <span className="wcd__wireglint" />
+      </div>
+      <div className="wcd__wirelabels" aria-hidden>
+        <span>The proposal</span>
+        {journeyPct !== null && (
+          <span className="wcd__wirepct">{parts.past ? "Married" : `${journeyPct}% of the journey`}</span>
+        )}
+        <span>The wedding</span>
+      </div>
+      <p className="wcd__clock">
+        <span className="wcd__unit">
+          <span className="wcd__num">{parts.hours}</span>
+          <span className="wcd__unitlabel">hrs</span>
         </span>
-        <span className="wcd__colon" aria-hidden>:</span>
-        <span className="wcd__cell">
-          <span className="wcd__cellnum">{parts.minutes}</span>
-          <span className="wcd__celllabel">min</span>
+        <span className="wcd__unit">
+          <span className="wcd__num">{parts.minutes}</span>
+          <span className="wcd__unitlabel">min</span>
         </span>
-        <span className="wcd__colon" aria-hidden>:</span>
-        <span className="wcd__cell">
+        <span className="wcd__unit">
           {/* key remount pops a tiny scale animation on each new second */}
-          <span className="wcd__cellnum wcd__cellnum--pop" key={parts.seconds}>{parts.seconds}</span>
-          <span className="wcd__celllabel">sec</span>
+          <span className="wcd__num wcd__num--pop" key={parts.seconds}>{parts.seconds}</span>
+          <span className="wcd__unitlabel">sec</span>
         </span>
         {!noMs && (
-          <span className="wcd__cell wcd__cell--ms">
-            <span className="wcd__cellnum wcd__cellnum--ms">.{parts.ms}</span>
-            <span className="wcd__celllabel">ms</span>
+          <span className="wcd__unit">
+            <span className="wcd__num wcd__num--ms">.{parts.ms}</span>
+            <span className="wcd__unitlabel">ms</span>
           </span>
         )}
-      </div>
+      </p>
     </div>
   );
 }

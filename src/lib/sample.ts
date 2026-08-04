@@ -114,6 +114,9 @@ export function buildDemoSettings(): Partial<Settings> {
     partner2Name: "Alex Chen",
     weddingDate: addDaysISO(today, daysOut),
     weddingTime: "14:00",
+    // ~14 months of planning behind them — puts the countdown's journey
+    // wire deep into its fill so the demo shows the % progress state.
+    proposalDate: addDaysISO(today, -(420 + (hash % 60))),
     venueName: WINNER_VENUE_NAME,
     venueAddress: WINNER_VENUE_ADDRESS,
     totalBudget: 22000,

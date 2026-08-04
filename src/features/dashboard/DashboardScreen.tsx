@@ -179,7 +179,7 @@ export function DashboardScreen() {
   const { items: contributors } = useContributors();
   const { items: occasionProfiles } = useOccasionProfiles();
   const { items: stationeryItems } = useStationery();
-  const { currency, weekStart, partner1Name, partner2Name, weddingDate, weddingTime, totalBudget } = useSettings();
+  const { currency, weekStart, partner1Name, partner2Name, weddingDate, weddingTime, proposalDate, totalBudget } = useSettings();
 
   const today = todayISO();
   const hasWeddingDate = !!weddingDate && isValidISO(weddingDate);
@@ -432,7 +432,7 @@ export function DashboardScreen() {
             <div className="stat">
               <div className="k">{coupleLabel || "Your wedding"}</div>
             </div>
-            <WeddingCountdown weddingDate={weddingDate} weddingTime={weddingTime} />
+            <WeddingCountdown weddingDate={weddingDate} weddingTime={weddingTime} proposalDate={proposalDate} />
           </div>
         </div>
       )}

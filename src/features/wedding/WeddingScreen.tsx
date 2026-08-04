@@ -15,6 +15,7 @@ export function WeddingScreen() {
     partner2Name,
     weddingDate,
     weddingTime,
+    proposalDate,
     venueName,
     venueAddress,
     totalBudget,
@@ -60,7 +61,7 @@ export function WeddingScreen() {
                   </div>
                 )}
               </div>
-              {hasDate && <WeddingCountdown weddingDate={weddingDate} weddingTime={weddingTime} />}
+              {hasDate && <WeddingCountdown weddingDate={weddingDate} weddingTime={weddingTime} proposalDate={proposalDate} />}
               {hasDate && (
                 <p className="muted fs-13" style={{ marginTop: 10, marginBottom: 0 }}>
                   {format(fromISO(weddingDate), "EEEE, MMMM d, yyyy")}
@@ -166,6 +167,19 @@ export function WeddingScreen() {
               onChange={(e) => update({ weddingTime: e.target.value })}
             />
           </div>
+        </div>
+        <div className="field" style={{ marginBottom: 0 }}>
+          <label className="field__label" htmlFor="wed-proposal">Proposal date</label>
+          <input
+            id="wed-proposal"
+            type="date"
+            className="input"
+            value={proposalDate}
+            onChange={(e) => update({ proposalDate: e.target.value })}
+          />
+          <p className="muted fs-13" style={{ marginTop: 6 }}>
+            Powers the "% of the journey" progress line on the countdown.
+          </p>
         </div>
       </div>
 

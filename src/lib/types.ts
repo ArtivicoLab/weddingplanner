@@ -701,6 +701,10 @@ export interface Settings {
   partner2Name: string;
   weddingDate: string; // ISO yyyy-mm-dd, "" = not set
   weddingTime: string; // "HH:mm", "" = not set
+  // When the proposal happened — the start of the countdown's proposal→wedding
+  // "journey" progress wire (WeddingCountdown). "" = not set (wire shows no
+  // fill/percent, side labels only).
+  proposalDate: string; // ISO yyyy-mm-dd, "" = not set
   venueName: string;
   venueAddress: string;
   totalBudget: number;

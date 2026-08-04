@@ -1587,251 +1587,119 @@ img { max-width: 100%; display: block; }
 .hero .stat-row > .stat:first-child { border-left: none; }
 
 /* ---------- wedding countdown (components/WeddingCountdown.tsx) ----------
-   The Wedding hero's live millisecond countdown. The days figure carries the
-   theme's pink→lavender gradient signature as clipped text with a slow
-   shimmer sweep; hrs/min/sec sit in soft chip cells with a once-a-second
-   pop on the seconds digit and steps() colon blink (a smooth fade would
-   read as a rendering glitch — a clock's pulse is supposed to be discrete).
-   All width-critical numbers are tabular-nums, and the rolling ms readout
-   gets a fixed ch width, so nothing jitters at 60fps. Motion (shimmer,
-   blink, pop) is stripped under prefers-reduced-motion — the component
-   itself also drops to 1s ticks and hides the ms readout there. */
-.wcd { position: relative; margin-top: 4px; }
-.wcd__days { position: relative; display: flex; align-items: baseline; gap: 14px; flex-wrap: wrap; }
-/* Soft breathing halo behind the giant numeral — same radial-glow language
-   as the Dashboard's accent stat tile (.stat--accent::before). */
-.wcd__days::before {
-  content: "";
-  position: absolute;
-  left: -34px;
-  top: -30px;
-  width: 220px;
-  height: 170px;
-  z-index: 0;
-  pointer-events: none;
-  background: radial-gradient(closest-side, color-mix(in srgb, var(--accent) 26%, transparent), transparent 75%);
-  animation: wcd-halo 4.5s ease-in-out infinite;
+   The Wedding hero's live millisecond countdown, "wire glint" composition
+   (owner mockup countdown_v5_wire_glint.html, 2026-08-03): a centered
+   column — giant serif day numeral with an italic "until 'I do'" caption
+   at its baseline, a 1px proposal→wedding journey wire whose fill shows
+   the elapsed share and whose 24px glint travels the track forever
+   (the mockup's signature move, its exact geometry and 3.5s ease-in-out
+   period kept), tracked-caps labels at the wire's ends, and one inline
+   serif HH MM SS clock line. Mockup hexes → theme tokens throughout.
+   The timer animations stay from the previous pass: once-a-second pop on
+   the seconds digit, the 60fps rolling ms readout (fixed ch width +
+   tabular-nums so nothing jitters), and the minute petal splash. Motion
+   is stripped under prefers-reduced-motion — the component itself also
+   drops to 1s ticks and hides the ms readout there. */
+.wcd {
+  position: relative;
+  margin: 4px auto 0;
+  max-width: 600px;
+  text-align: center;
 }
-@keyframes wcd-halo {
-  0%, 100% { opacity: 0.55; transform: scale(1); }
-  50% { opacity: 0.95; transform: scale(1.12); }
+.wcd__days {
+  display: flex;
+  align-items: baseline;
+  justify-content: center;
+  gap: 16px;
+  flex-wrap: wrap;
 }
 .wcd__daysnum {
-  position: relative;
-  z-index: 1;
   font-family: var(--font-display);
-  font-size: clamp(72px, 20vw, 128px);
-  font-weight: 800;
-  line-height: 0.92;
-  letter-spacing: -0.02em;
+  font-size: clamp(64px, 16vw, 90px);
+  font-weight: 700;
+  line-height: 1;
   font-variant-numeric: tabular-nums;
-  background: linear-gradient(100deg, var(--accent), var(--accent-2), var(--accent));
-  background-size: 200% 100%;
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
-  animation: wcd-shimmer 7s linear infinite;
-}
-@keyframes wcd-shimmer {
-  from { background-position: 0% 50%; }
-  to { background-position: 200% 50%; }
-}
-.wcd__dayslabel {
-  position: relative;
-  z-index: 1;
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-  font-family: var(--font-display);
-  font-weight: 800;
-  font-size: 24px;
   color: var(--ink);
 }
-.wcd__dayslabel em {
+.wcd__dayscap {
+  font-family: var(--font-display);
   font-style: italic;
-  font-weight: 600;
-  font-size: 15px;
-  color: var(--accent-2);
+  font-weight: 500;
+  font-size: clamp(18px, 4.5vw, 24px);
+  color: var(--muted);
 }
-/* Two tiny glints orbit the numeral — nested animations compose: the
-   wrapper rotates (orbit), the dot inside twinkles on its own shorter
-   period. a/b differ in radius, direction, and BOTH periods, so their
-   relative positions drift forever instead of settling into a pattern.
-   Anchored to the halo's fixed center, not the numeral glyphs (whose
-   width changes with digit count). */
-.wcd__orbit {
-  position: absolute;
-  left: 76px;
-  top: 55px;
-  width: 0;
-  height: 0;
-  z-index: 0;
-  pointer-events: none;
-  animation: wcd-orbit 6.3s linear infinite;
-}
-.wcd__orbit--b { animation-duration: 9.7s; animation-direction: reverse; }
-.wcd__glint {
-  position: absolute;
-  left: 74px;
-  top: 0;
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: radial-gradient(circle, #fff 0%, var(--accent) 55%, transparent 75%);
-  box-shadow: 0 0 12px 2px color-mix(in srgb, var(--accent) 55%, transparent);
-  animation: wcd-twinkle 2.3s ease-in-out infinite;
-}
-.wcd__orbit--b .wcd__glint { left: 102px; }
-.wcd__glint--lav {
-  background: radial-gradient(circle, #fff 0%, var(--accent-2) 55%, transparent 75%);
-  box-shadow: 0 0 12px 2px color-mix(in srgb, var(--accent-2) 55%, transparent);
-  animation-duration: 3.1s;
-}
-@keyframes wcd-orbit { to { transform: rotate(360deg); } }
-@keyframes wcd-twinkle {
-  0%, 100% { opacity: 0.3; transform: scale(0.65); }
-  50% { opacity: 1; transform: scale(1.2); }
-}
-/* The clock strip: one glass band, cells divided by soft colons, with a
-   slow glass-reflection sweep passing across it (::after). */
-.wcd__clock {
+.wcd__dayscap em { font-style: italic; color: var(--accent-text); }
+/* ---- the journey wire ---- */
+.wcd__wire {
   position: relative;
-  z-index: 1;
-  display: inline-flex;
-  align-items: stretch;
-  gap: 8px;
-  margin-top: 18px;
-  padding: 10px 12px;
-  border-radius: 20px;
-  flex-wrap: wrap;
-  overflow: hidden;
-  background: color-mix(in srgb, var(--surface) 55%, transparent);
-  border: 1px solid color-mix(in srgb, var(--accent) 18%, var(--hairline));
-  box-shadow: var(--shadow-sm);
+  height: 1px;
+  background: var(--hairline);
+  margin: 26px 0 8px;
 }
-.wcd__clock::after {
-  content: "";
+.wcd__wirefill {
   position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  pointer-events: none;
-  background: linear-gradient(115deg, transparent 42%, rgba(255, 255, 255, 0.32) 50%, transparent 58%);
-  background-size: 250% 100%;
-  animation: wcd-sweep 5.4s ease-in-out infinite;
+  left: 0;
+  top: 0;
+  height: 1px;
+  background: var(--accent-2);
 }
-@keyframes wcd-sweep {
-  0% { background-position: 130% 0; }
-  60%, 100% { background-position: -140% 0; }
+.wcd__wireglint {
+  position: absolute;
+  top: -1px;
+  width: 24px;
+  height: 3px;
+  background: var(--accent);
+  animation: wcd-wireglint 3.5s ease-in-out infinite;
 }
-/* Wide screens: the countdown spreads into a two-side composition — days
-   numeral anchored left, the clock strip growing to claim the rest of the
-   band (cells flex evenly), everything vertically centered. Without this
-   the desktop band is one tall column hugging the left edge with a field
-   of empty gradient to its right. */
-@media (min-width: 900px) {
-  .wcd {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: var(--sp-8);
-  }
-  .wcd__clock {
-    margin-top: 0;
-    flex: 1;
-    max-width: 780px;
-    gap: 12px;
-    padding: 14px 16px;
-  }
-  .wcd__cell {
-    flex: 1 1 0;
-    min-width: 0;
-    padding: 18px 12px 14px;
-  }
-  .wcd__cellnum { font-size: 60px; }
-  .wcd__cellnum--ms { font-size: 48px; }
-  .wcd__celllabel { font-size: 12px; }
-  .wcd__colon { font-size: 44px; }
-  .wcd__burst { left: 55%; top: 50%; }
+@keyframes wcd-wireglint {
+  0% { left: 0; }
+  100% { left: calc(100% - 24px); }
 }
-/* Narrow screens: flex-wrap turned the strip into a lopsided 2x2 with
-   orphaned colons floating between rows. Instead: one even row of four
-   cells, colons dropped (the cell labels already say what each number is),
-   sized so all four genuinely fit a ~390px screen. */
-@media (max-width: 899px) {
-  .wcd__clock {
-    display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: 6px;
-    width: 100%;
-    padding: 8px;
-  }
-  .wcd__colon { display: none; }
-  /* The orbit radius (74/102px around the numeral) needs desktop breathing
-     room — on a phone the glints swing over the couple-name label and past
-     the card edge, reading as a stray floating dot, so no orbits here. */
-  .wcd__orbit { display: none; }
-  .wcd__cell { min-width: 0; padding: 10px 4px 7px; }
-  .wcd__cellnum { font-size: clamp(24px, 7.2vw, 34px); }
-  .wcd__cellnum--ms {
-    width: auto;
-    text-align: center;
-    letter-spacing: -0.02em;
-    font-size: clamp(16px, 5.6vw, 26px);
-  }
-}
-.wcd__cell {
+.wcd__wirelabels {
   display: flex;
-  flex-direction: column;
-  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.wcd__wirepct { color: var(--accent-text); }
+/* ---- the inline serif clock line ---- */
+.wcd__clock {
+  display: flex;
   justify-content: center;
-  gap: 2px;
-  min-width: clamp(64px, 17vw, 92px);
-  padding: 10px 12px 8px;
-  border-radius: 14px;
-  background: color-mix(in srgb, var(--surface) 80%, transparent);
-  border: 1px solid var(--hairline);
+  align-items: baseline;
+  gap: clamp(10px, 3vw, 18px);
+  margin: 20px 0 0;
 }
-.wcd__cell--ms {
-  background: linear-gradient(150deg, color-mix(in srgb, var(--accent-2-soft) 80%, transparent), color-mix(in srgb, var(--surface) 60%, transparent));
-  border-color: color-mix(in srgb, var(--accent-2) 35%, var(--hairline));
-}
-.wcd__cellnum {
+.wcd__unit { display: inline-flex; align-items: baseline; gap: 5px; }
+.wcd__num {
+  display: inline-block;
   font-family: var(--font-display);
-  font-size: clamp(34px, 9vw, 48px);
-  font-weight: 800;
-  line-height: 1.05;
+  font-size: clamp(20px, 5vw, 26px);
+  font-weight: 700;
+  line-height: 1;
   font-variant-numeric: tabular-nums;
   color: var(--ink);
 }
-.wcd__cellnum--pop { animation: wcd-pop 300ms var(--ease); }
+.wcd__num--pop { animation: wcd-pop 300ms var(--ease); }
 @keyframes wcd-pop {
   from { transform: scale(1.18); color: var(--accent-text); }
   to { transform: scale(1); }
 }
-.wcd__cellnum--ms {
+.wcd__num--ms {
   color: var(--accent-2);
-  font-size: clamp(28px, 7.5vw, 40px);
   width: 4ch;
   text-align: left;
 }
-.wcd__celllabel {
+.wcd__unitlabel {
   font-size: 11px;
-  font-weight: 800;
-  letter-spacing: 0.12em;
+  font-weight: 700;
+  letter-spacing: 0.18em;
   text-transform: uppercase;
   color: var(--muted);
-}
-.wcd__colon {
-  align-self: center;
-  font-family: var(--font-display);
-  font-size: clamp(26px, 7vw, 38px);
-  font-weight: 800;
-  color: color-mix(in srgb, var(--accent) 60%, var(--muted));
-  animation: wcd-blink 1s steps(1) infinite;
-}
-@keyframes wcd-blink {
-  0%, 100% { opacity: 1; }
-  50% { opacity: 0.25; }
 }
 /* ---- minute petal splash ----
    A one-shot radial burst of 16 pastel petals from the heart of the clock,
@@ -1841,8 +1709,8 @@ img { max-width: 100%; display: block; }
    card edge — that spill is what makes it feel alive rather than boxed. */
 .wcd__burst {
   position: absolute;
-  left: 40%;
-  top: 55%;
+  left: 50%;
+  top: 45%;
   z-index: 2;
   pointer-events: none;
 }
@@ -1862,12 +1730,10 @@ img { max-width: 100%; display: block; }
   100% { transform: translate(var(--dx), calc(var(--dy) + 34px)) rotate(calc(var(--rot) + 24deg)) scale(0.92); opacity: 0; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .wcd__daysnum { animation: none; }
-  .wcd__colon { animation: none; }
-  .wcd__cellnum--pop { animation: none; }
-  .wcd__days::before { animation: none; }
-  .wcd__orbit, .wcd__glint { animation: none; display: none; }
-  .wcd__clock::after { animation: none; display: none; }
+  .wcd__num--pop { animation: none; }
+  /* The traveling glint holds still at rest instead of vanishing — a
+     static gold tick on the wire still reads as part of the design. */
+  .wcd__wireglint { animation: none; }
   .wcd__burst { display: none; }
 }
 
