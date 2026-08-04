@@ -10,9 +10,12 @@ import { useTasks } from "../../stores/useTasks";
 import { useSettings } from "../../stores/useSettings";
 import { useAppointments } from "../../stores/useAppointments";
 import { useCalendarEntries } from "../../stores/useCalendarEntries";
+import { confirmDialog } from "../../stores/useConfirm";
+import { useToast } from "../../stores/useToast";
 import { TaskSheet } from "../tasks/TaskSheet";
 import { Checkbox } from "../../components/Checkbox";
 import { EmptyState } from "../../components/EmptyState";
+import { navigate } from "../../router";
 import { IconChevronLeft, IconChevron, IconPlus, IconWedding, IconAppointments } from "../../components/icons";
 import {
   addMonthsISO,
@@ -48,9 +51,10 @@ function isWeekendISO(iso: string): boolean {
 
 export function CalendarScreen() {
   const { items: tasks } = useTasks();
-  const { weekStart, weddingDate } = useSettings();
+  const { weekStart, weddingDate, update: updateSettings } = useSettings();
   const { items: appointments } = useAppointments();
   const { items: calendarEntries, add: addCalendarEntry, update: updateCalendarEntry, remove: removeCalendarEntry } = useCalendarEntries();
+  const { show: showToast } = useToast();
 
   const [anchor, setAnchor] = useState(todayISO());
   const [addOpen, setAddOpen] = useState(false);
@@ -109,7 +113,31 @@ export function CalendarScreen() {
     [tasks, monthStart, monthEnd]
   );
 
-  function openAddOn(date: string) {
+  // No wedding date set yet: tapping ANY day offers to set it right there
+  // (declining falls through to the normal add-a-task flow below) — the
+  // couple's actual profile still only lives on Settings/the Wedding screen
+  // (see CLAUDE.md's data model), so this is a shortcut into that single
+  // source of truth, not a second place it's stored. Once a date exists,
+  // tapping a day never overwrites it from here — changing an already-set
+  // wedding day is a deliberate act that belongs on the Wedding screen, not
+  // a side effect of a stray tap meant to add a task.
+  async function openAddOn(date: string) {
+    if (!hasWeddingDate) {
+      const ok = await confirmDialog({
+        title: "Set your wedding day?",
+        message: `Make ${format(fromISO(date), "EEEE, MMMM d, yyyy")} your wedding day? Add the time, venue, and budget after, on the Wedding screen.`,
+        confirmLabel: "Set wedding day",
+      });
+      if (ok) {
+        updateSettings({ weddingDate: date });
+        showToast({
+          message: "Wedding day set! Finish the details on the Wedding screen.",
+          actionLabel: "Finish details",
+          onAction: () => navigate("wedding"),
+        });
+        return;
+      }
+    }
     setAddDueDate(date);
     setAddOpen(true);
   }

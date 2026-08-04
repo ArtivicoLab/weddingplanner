@@ -429,10 +429,13 @@ export function DashboardScreen() {
       {hasWeddingDate && (
         <div className="hero dashv2-cdband">
           <div className="hero-body">
-            <div className="stat">
-              <div className="k">{coupleLabel || "Your wedding"}</div>
-            </div>
-            <WeddingCountdown weddingDate={weddingDate} weddingTime={weddingTime} proposalDate={proposalDate} />
+            <WeddingCountdown
+              weddingDate={weddingDate}
+              weddingTime={weddingTime}
+              proposalDate={proposalDate}
+              partner1Name={partner1Name}
+              partner2Name={partner2Name}
+            />
           </div>
         </div>
       )}

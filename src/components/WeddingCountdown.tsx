@@ -30,7 +30,7 @@
 // PetalFall layer uses, so the two effects read as one system. Same
 // remove-after-animation pattern as LockGatedButton's confetti.
 import { useEffect, useMemo, useRef, useState } from "react";
-import { fromISO, isValidISO } from "../lib/dates";
+import { format, formatTimeOfDay, fromISO, isValidISO } from "../lib/dates";
 
 interface Parts {
   past: boolean; // true once the wedding moment has passed (clock counts up)
@@ -181,9 +181,17 @@ interface Props {
   weddingTime: string;
   /** ISO yyyy-mm-dd of the proposal — start of the journey wire. "" = unknown. */
   proposalDate?: string;
+  partner1Name?: string;
+  partner2Name?: string;
 }
 
-export function WeddingCountdown({ weddingDate, weddingTime, proposalDate = "" }: Props) {
+export function WeddingCountdown({
+  weddingDate,
+  weddingTime,
+  proposalDate = "",
+  partner1Name = "",
+  partner2Name = "",
+}: Props) {
   const target = weddingMoment(weddingDate, weddingTime);
   const parts = useCountdown(target);
   const noMs = reduced();
@@ -222,9 +230,43 @@ export function WeddingCountdown({ weddingDate, weddingTime, proposalDate = "" }
     }
   }
 
+  const coupleLabel = partner1Name || partner2Name ? `${partner1Name || "Partner 1"} & ${partner2Name || "Partner 2"}` : "";
+
+  // parts !== null guarantees weddingDate parsed (see weddingMoment).
+  const dateLabel = format(fromISO(weddingDate), "MMMM d, yyyy");
+  const timeLabel = /^\d{1,2}:\d{2}$/.test(weddingTime) ? formatTimeOfDay(weddingTime) : "";
+
   return (
     <div className={`wcd${parts.past ? " wcd--past" : ""}`} role="timer" aria-live="off">
+      {/* The exact date & time as a soft watermark filling the card behind
+          everything — the invitation itself, ghosted into the paper. Faint
+          but deliberately legible (the countdown says how LONG, this says
+          WHEN — it's information, not just texture). aria-hidden + a
+          sr-only line below so screen readers get it as plain text instead
+          of decoration. */}
+      <span className="wcd__watermark" aria-hidden>
+        <span className="wcd__watermarkdate">{dateLabel}</span>
+        {timeLabel && <span className="wcd__watermarktime">{timeLabel}</span>}
+      </span>
+      <span className="sr-only">{`Wedding day: ${dateLabel}${timeLabel ? ` at ${timeLabel}` : ""}`}</span>
       {burstId > 0 && <PetalBurst key={burstId} id={burstId} />}
+      {/* The couple, not a caption — this is the whole reason the countdown
+          exists, so it gets a real display line, not a muted stat label
+          (that was the original mockup's tiny tracked-caps eyebrow, which
+          read as an afterthought next to the giant day numeral — owner
+          feedback, 2026-08-03: "are they supposed to be the main
+          characters"). "&" gets its own accent-italic treatment, same
+          move as "I do" below, so the two little flourishes read as one
+          voice. */}
+      <p className="wcd__couple">
+        {coupleLabel ? (
+          <>
+            {partner1Name || "Partner 1"} <em>&amp;</em> {partner2Name || "Partner 2"}
+          </>
+        ) : (
+          "Your wedding"
+        )}
+      </p>
       <div className="wcd__days">
         <span className="wcd__daysnum">{parts.days}</span>
         <span className="wcd__dayscap">

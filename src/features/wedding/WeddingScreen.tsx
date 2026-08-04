@@ -49,19 +49,27 @@ export function WeddingScreen() {
         <div className="hero-body">
           <div className="hero-top">
             <div style={{ flex: 1, minWidth: 0 }}>
-              <div className="stat">
-                <div className="k">
-                  {partner1Name || partner2Name
-                    ? `${partner1Name || "Partner 1"} & ${partner2Name || "Partner 2"}`
-                    : "Your wedding"}
-                </div>
-                {!hasDate && (
+              {!hasDate && (
+                <div className="stat">
+                  <div className="k">
+                    {partner1Name || partner2Name
+                      ? `${partner1Name || "Partner 1"} & ${partner2Name || "Partner 2"}`
+                      : "Your wedding"}
+                  </div>
                   <div className="v" style={{ fontSize: 22 }}>
                     Set your wedding date below to start the countdown.
                   </div>
-                )}
-              </div>
-              {hasDate && <WeddingCountdown weddingDate={weddingDate} weddingTime={weddingTime} proposalDate={proposalDate} />}
+                </div>
+              )}
+              {hasDate && (
+                <WeddingCountdown
+                  weddingDate={weddingDate}
+                  weddingTime={weddingTime}
+                  proposalDate={proposalDate}
+                  partner1Name={partner1Name}
+                  partner2Name={partner2Name}
+                />
+              )}
               {hasDate && (
                 <p className="muted fs-13" style={{ marginTop: 10, marginBottom: 0 }}>
                   {format(fromISO(weddingDate), "EEEE, MMMM d, yyyy")}

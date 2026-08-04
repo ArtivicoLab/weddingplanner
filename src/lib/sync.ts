@@ -6,9 +6,13 @@
 // This mirrors TrackerA (Life Planner)'s sync engine, including every
 // documented fix in its incident history (dirty-tab persistence across a
 // reload, serialized push chain, push-before-pull on reconnect, no default on
-// allowInteractive, per-tab write isolation, etc.) — ported at the fix, not
-// the bug. See TrackerA's own CLAUDE.md for the full incident log if this
-// file needs touching.
+// allowInteractive, etc.) — ported at the fix, not the bug. See TrackerA's
+// own CLAUDE.md for the full incident log if this file needs touching.
+// One departure earned by this app's own incident: TrackerA's per-tab
+// writeTab loop (and its per-tab error isolation) is replaced by a single
+// batched clear+update pair — at 32 tabs the loop's 64 write requests blew
+// the Sheets 60-writes/min/user quota on every full push (real 429,
+// 2026-08-03). See writeAllTabs + sheets.ts's batchWriteTabs/429 backoff.
 
 import * as db from "./db";
 import {
@@ -82,6 +86,7 @@ import {
 } from "./schema";
 import {
   batchGet,
+  batchWriteTabs,
   createSpreadsheet,
   ensureTabs,
   ReauthRequiredError,
@@ -130,6 +135,7 @@ import type {
   AccommodationBooking,
   AislePosition,
   Appointment,
+  Settings,
   AttireItem,
   CalendarEntry,
   Contributor,
@@ -192,6 +198,7 @@ function setSpreadsheetId(id: string) {
 }
 
 const SYNC_TABS = [
+  TAB.Wedding,
   TAB.Tasks,
   TAB.Expenses,
   TAB.Rooms,
@@ -329,6 +336,9 @@ export function hasPendingPush(): boolean {
 // same origin, so reading fresh from it here means whichever tab happens to
 // push always pushes the current union of everyone's committed writes.
 async function tabValues(tab: string): Promise<string[][]> {
+  // The Wedding tab is a Settings-backed singleton, not a collection —
+  // see weddingProfileValues below the collection machinery.
+  if (tab === TAB.Wedding) return weddingProfileValues();
   const header = HEADERS[tab] ?? [];
   let rows: string[][] = [];
   switch (tab) {
@@ -425,26 +435,22 @@ async function pushDirtyInner(): Promise<void> {
 }
 
 /**
- * Shared write loop for pushAll/pushDirty. One tab's write failing doesn't
- * abort the rest of the batch — each tab is isolated in its own try/catch,
- * so a single broken tab can't starve every other pending edit behind it. A
- * ReauthRequiredError is the one exception: the same token backs every call
- * in this loop, so if the FIRST one is dead they all will be identically —
- * bail immediately so the caller's reauth handling fires right away.
+ * Shared write step for pushAll/pushDirty. ONE batched clear + ONE batched
+ * update for every tab in the list — exactly two write-quota requests total,
+ * regardless of tab count. This replaced the original per-tab writeTab loop
+ * after a real 429 (2026-08-03): the Sheets quota is 60 write requests per
+ * minute per user, and 32 tabs × 2 requests each meant every full push blew
+ * through it by design. The old loop's per-tab error isolation went with it
+ * — with a single batched call there's no per-tab failure to isolate; the
+ * batch either lands or it doesn't, and on failure every tab stays in the
+ * dirty set so the standard backoff retry re-pushes the same batch.
  */
 async function writeAllTabs(id: string, tabs: string[], allowInteractive: boolean): Promise<void> {
-  let firstError: unknown;
-  for (const tab of tabs) {
-    try {
-      await writeTab(id, tab, await tabValues(tab), allowInteractive);
-      dirtyTabs.delete(tab);
-      persistDirtyTabs();
-    } catch (err) {
-      if (err instanceof ReauthRequiredError) throw err;
-      firstError = firstError ?? err;
-    }
-  }
-  if (firstError) throw firstError;
+  const payload: { tab: string; values: string[][] }[] = [];
+  for (const tab of tabs) payload.push({ tab, values: await tabValues(tab) });
+  await batchWriteTabs(id, payload, allowInteractive);
+  for (const tab of tabs) dirtyTabs.delete(tab);
+  persistDirtyTabs();
 }
 
 // Checks proactively, between edits, so a needed reconnect surfaces calmly
@@ -480,6 +486,9 @@ export async function pull(allowInteractive: boolean): Promise<void> {
   const id = getSpreadsheetId();
   if (!id) return;
   const data = await batchGet(id, SYNC_TABS, allowInteractive);
+
+  // The Wedding tab lands in Settings, not an IndexedDB collection.
+  adoptWeddingProfile(data[TAB.Wedding] ?? []);
 
   const tasks = parseRows<Task>(data[TAB.Tasks] ?? [], rowToTask);
   const expenses = parseRows<Expense>(data[TAB.Expenses] ?? [], rowToExpense);
@@ -620,6 +629,75 @@ async function syncAccessCode(id: string, allowInteractive: boolean): Promise<vo
   if (remoteCode && isValidAccessCode(remoteCode)) {
     settings.update({ activated: true, accessCode: remoteCode });
   }
+}
+
+// ---- the "Wedding" tab: the Wedding screen's profile as Field/Value rows ----
+// A singleton, not a collection: it pushes through the same dirty-tab batch
+// as every other tab (see SYNC_TABS + tabValues), but pull() adopts it into
+// the Settings store instead of an IndexedDB collection. Only the WEDDING's
+// own fields sync — per-device preferences (name/currency/theme/weekStart)
+// and Setup lists stay local-only per CLAUDE.md.
+const WEDDING_PROFILE_FIELDS: { key: keyof Settings; label: string }[] = [
+  { key: "partner1Name", label: "Partner 1" },
+  { key: "partner2Name", label: "Partner 2" },
+  { key: "weddingDate", label: "Wedding Date" },
+  { key: "weddingTime", label: "Wedding Time" },
+  { key: "proposalDate", label: "Proposal Date" },
+  { key: "venueName", label: "Venue" },
+  { key: "venueAddress", label: "Venue Address" },
+  { key: "totalBudget", label: "Total Budget" },
+  { key: "partner1Nickname", label: "Partner 1 Nickname" },
+  { key: "partner1Age", label: "Partner 1 Age" },
+  { key: "partner1Occupation", label: "Partner 1 Occupation" },
+  { key: "partner1Hometown", label: "Partner 1 Hometown" },
+  { key: "partner1Email", label: "Partner 1 Email" },
+  { key: "partner1Phone", label: "Partner 1 Phone" },
+  { key: "partner1Culture", label: "Partner 1 Culture/Religion" },
+  { key: "partner2Nickname", label: "Partner 2 Nickname" },
+  { key: "partner2Age", label: "Partner 2 Age" },
+  { key: "partner2Occupation", label: "Partner 2 Occupation" },
+  { key: "partner2Hometown", label: "Partner 2 Hometown" },
+  { key: "partner2Email", label: "Partner 2 Email" },
+  { key: "partner2Phone", label: "Partner 2 Phone" },
+  { key: "partner2Culture", label: "Partner 2 Culture/Religion" },
+  { key: "howWeMet", label: "How We Met" },
+];
+
+/** The tab useSettings' profile edits mark dirty (see useSync.touchSettings). */
+export const WEDDING_PROFILE_TAB = TAB.Wedding;
+
+/** Whether a Settings patch touches any synced wedding-profile field. */
+export function patchTouchesProfile(patch: Record<string, unknown>): boolean {
+  return WEDDING_PROFILE_FIELDS.some((f) => f.key in patch);
+}
+
+// Reads the kv store directly, not this window's in-memory useSettings
+// snapshot — same staleness reasoning as tabValues reading IndexedDB (two
+// open windows each hydrate Settings once; the pushing window must not
+// rewrite the tab from a stale profile).
+async function weddingProfileValues(): Promise<string[][]> {
+  const stored = (await db.getKV<Settings>("settings")) ?? ({} as Partial<Settings>);
+  const rows = WEDDING_PROFILE_FIELDS.map(({ key, label }) => {
+    const v = (stored as Partial<Settings>)[key] ?? useSettings.getState()[key];
+    return [label, typeof v === "number" ? (v > 0 ? String(v) : "") : String(v ?? "")];
+  });
+  return [HEADERS[TAB.Wedding], ...rows];
+}
+
+/** Adopt a pulled Wedding tab into Settings — the sheet is the source of
+    truth on pull (connect() pushes local up first, so nothing is lost). A
+    field's row missing from the tab (hand-deleted) just leaves the local
+    value alone; unknown rows are ignored per the usual tolerate-user-edits
+    convention. */
+function adoptWeddingProfile(rows: string[][]): void {
+  const byLabel = new Map(rows.slice(1).map((r) => [(r[0] ?? "").trim(), (r[1] ?? "").trim()]));
+  const patch: Record<string, string | number> = {};
+  for (const { key, label } of WEDDING_PROFILE_FIELDS) {
+    if (!byLabel.has(label)) continue;
+    const raw = byLabel.get(label)!;
+    patch[key] = key === "totalBudget" ? Number(raw) || 0 : raw;
+  }
+  if (Object.keys(patch).length > 0) useSettings.getState().update(patch as Partial<Settings>);
 }
 
 /**

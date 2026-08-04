@@ -66,6 +66,13 @@ export const SPREADSHEET_TITLE = "Wedding Planner";
 // sheet tabs don't match what's on the site."
 export const TAB = {
   Meta: "Settings",
+  // The Wedding screen's profile (couple, date/time, venue, budget, couple
+  // details) as human-readable Field/Value rows — its own visible tab, not
+  // key/value entries hidden in Meta. Synced through the same dirty-tab
+  // machinery as every collection (see sync.ts's WEDDING_PROFILE_FIELDS),
+  // but it's a singleton: pull() adopts it into Settings rather than into
+  // an IndexedDB collection.
+  Wedding: "Wedding",
   Tasks: "Checklist",
   Expenses: "Budget",
   Rooms: "Seating",
@@ -105,6 +112,9 @@ export const HEADERS: Record<string, string[]> = {
   // code across devices, so connecting to the same Sheet elsewhere skips
   // re-entering it. Not part of the normal per-collection sync loop.
   [TAB.Meta]: ["key", "value"],
+  // Field/Value rows, one per wedding-profile field, keyed by the human
+  // label in col A (see sync.ts's WEDDING_PROFILE_FIELDS for the labels).
+  [TAB.Wedding]: ["Field", "Value"],
   [TAB.Tasks]: [
     "id", "task", "priority", "status", "dueDate", "assignedTo", "occasion", "notes",
     "createdAt", "updatedAt",

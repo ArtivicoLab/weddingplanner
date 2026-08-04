@@ -32,6 +32,11 @@ interface SyncState {
       Pass the collection that changed so only its tab gets pushed (falls
       back to a full push if omitted). */
   touch: (collection?: Collection) => void;
+  /** Same save/sync feedback as touch(), for a wedding-profile edit on
+      Settings (not a Collection — it pushes to the Sheet's own "Wedding"
+      tab, see lib/sync.ts's WEDDING_PROFILE_TAB/weddingProfileValues).
+      Called from useSettings.update(). */
+  touchSettings: () => void;
 
   connect: () => Promise<void>;
   relink: (idOrUrl: string) => Promise<boolean>;
@@ -51,6 +56,32 @@ function flagNeedsReauth(_get: () => SyncState, set: (p: Partial<SyncState>) => 
   set({ needsReauth: true });
 }
 
+// Shared by touch() and touchSettings() — identical save/sync feedback
+// (connected: mark dirty + debounced push; offline: bump pending; local-only:
+// a brief "syncing" flash back to "synced" so an edit visibly registers even
+// with nothing to push anywhere). Only WHAT gets marked dirty differs.
+function touchInner(
+  get: () => SyncState,
+  set: (p: Partial<SyncState> | ((s: SyncState) => Partial<SyncState>)) => void,
+  markDirty: () => void
+) {
+  if (get().connected) {
+    markDirty();
+    sync.scheduleFlush(
+      (s) => set({ status: s }),
+      () => flagNeedsReauth(get, set)
+    );
+    return;
+  }
+  if (!navigator.onLine) {
+    set((s) => ({ status: "offline", pending: s.pending + 1 }));
+    return;
+  }
+  set({ status: "syncing" });
+  if (flashTimer) clearTimeout(flashTimer);
+  flashTimer = setTimeout(() => set({ status: "synced", pending: 0 }), 400);
+}
+
 export const useSync = create<SyncState>((set, get) => ({
   status: navigator.onLine ? (sync.hasPendingPush() ? "syncing" : "synced") : "offline",
   pending: 0,
@@ -65,23 +96,10 @@ export const useSync = create<SyncState>((set, get) => ({
 
   setStatus: (status) => set({ status }),
 
-  touch: (collection) => {
-    if (get().connected) {
-      sync.markDirty(collection ? sync.COLLECTION_TAB[collection] : undefined);
-      sync.scheduleFlush(
-        (s) => set({ status: s }),
-        () => flagNeedsReauth(get, set)
-      );
-      return;
-    }
-    if (!navigator.onLine) {
-      set((s) => ({ status: "offline", pending: s.pending + 1 }));
-      return;
-    }
-    set({ status: "syncing" });
-    if (flashTimer) clearTimeout(flashTimer);
-    flashTimer = setTimeout(() => set({ status: "synced", pending: 0 }), 400);
-  },
+  touch: (collection) =>
+    touchInner(get, set, () => sync.markDirty(collection ? sync.COLLECTION_TAB[collection] : undefined)),
+
+  touchSettings: () => touchInner(get, set, () => sync.markDirty(sync.WEDDING_PROFILE_TAB)),
 
   connect: async () => {
     set({ busy: true, error: "", wrongAccount: false, status: "syncing" });

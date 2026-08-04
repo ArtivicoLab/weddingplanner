@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import { getKV, setKV } from "../lib/db";
+import { useSync } from "./useSync";
 import {
   DEFAULT_EXPENSE_CATEGORIES,
   DEFAULT_GUEST_TAGS,
@@ -74,6 +75,16 @@ export const useSettings = create<SettingsState>((set, get) => ({
     if (patch.theme) applyTheme(patch.theme);
     set(patch);
     void setKV(KEY, next);
+    // Wedding-profile fields sync to the Sheet's own "Wedding" tab, so an
+    // edit to one queues that tab exactly like a collection edit queues its
+    // own (useSync.touchSettings -> markDirty(WEDDING_PROFILE_TAB)). The
+    // check is dynamic-imported: a static ../lib/sync import here would add
+    // a second module cycle on top of the existing useSettings -> useSync ->
+    // sync -> useSettings one, and sync.ts is exactly the module bootstrap
+    // already treats as cycle-prone (see its dynamic imports).
+    void import("../lib/sync").then((sync) => {
+      if (sync.patchTouchesProfile(patch)) useSync.getState().touchSettings();
+    });
   },
   // In-memory only — no setKV call — so demo mode's wedding profile never
   // overwrites the buyer's real saved Settings. Mirrors how the 32 sample

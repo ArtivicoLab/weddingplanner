@@ -1600,12 +1600,115 @@ img { max-width: 100%; display: block; }
    tabular-nums so nothing jitters), and the minute petal splash. Motion
    is stripped under prefers-reduced-motion — the component itself also
    drops to 1s ticks and hides the ms readout there. */
+/* NOT position: relative, deliberately: the date watermark and the petal
+   burst inside are position: absolute and must anchor to the HERO CARD
+   (.hero-body, the nearest positioned ancestor), not this centered 600px
+   column — that's what lets the watermark run edge to edge across the
+   whole card and the card's own overflow:hidden crop it at the rounded
+   corners. */
 .wcd {
-  position: relative;
   margin: 4px auto 0;
   max-width: 600px;
   text-align: center;
 }
+/* Countdown heroes become size containers so the watermark's cqw units
+   track the CARD's real width — a phone card and a full-desktop band each
+   get type sized to themselves, not to the viewport. */
+.hero:has(.wcd) { container-type: inline-size; }
+/* Everything except the watermark paints above it — one blanket rule so no
+   individual child needs its own z-index bookkeeping (the petal burst's own
+   z-index still applies on top of this). MUST also exclude .sr-only: this
+   rule outranks it (0,2,0 vs 0,1,0) and `position: relative` is exactly
+   what breaks the visually-hidden technique — clip only applies to
+   absolutely-positioned boxes and width/height don't apply to an in-flow
+   inline span, so the "hidden" line rendered as plain visible text
+   (confirmed via screenshot). */
+.wcd > :not(.wcd__watermark):not(.sr-only) { position: relative; z-index: 1; }
+/* ---- the date/time watermark ----
+   The exact wedding date & time, ghosted large across the whole card behind
+   the countdown — an invitation pressed into the paper. Italic display
+   serif, a gentle tilt, and letterpress-style color: mostly-transparent ink
+   mixed with a whisper of accent so it warms the parchment instead of
+   greying it. Kept at ~ 10% strength — visible enough to actually READ
+   (it's the one place the card states the real date), quiet enough that
+   the numeral and clock stay in charge. */
+.wcd__watermark {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  transform: rotate(-4deg);
+  pointer-events: none;
+  user-select: none;
+  overflow: hidden;
+}
+/* Sized in cqw (1% of the containing hero card's width — see the
+   container-type rule above) so "end to end" holds at every device size:
+   ~10cqw × the date's ~17-19 characters ≈ the full card width, phone or
+   ultrawide, no media queries. The vw clamp() line first is the fallback
+   for any browser without container queries (it ignores the cqw line and
+   keeps the old viewport-based size). */
+.wcd__watermarkdate {
+  font-family: var(--font-display);
+  font-style: italic;
+  font-weight: 700;
+  font-size: clamp(30px, 7.5vw, 52px);
+  font-size: clamp(26px, 9.5cqw, 170px);
+  line-height: 1;
+  white-space: nowrap;
+  letter-spacing: 0.04em;
+  color: var(--accent);
+  opacity: 0.07;
+}
+.wcd__watermarktime {
+  font-family: var(--font-display);
+  font-style: italic;
+  font-weight: 600;
+  font-size: clamp(15px, 3.6vw, 24px);
+  font-size: clamp(14px, 3.4cqw, 60px);
+  line-height: 1.3;
+  letter-spacing: 0.22em;
+  color: var(--accent);
+  opacity: 0.09;
+}
+/* Standard visually-hidden utility (first use: the countdown's readable
+   date/time line for screen readers, mirroring the decorative watermark).
+   !important on position on purpose — a higher-specificity layout rule
+   quietly setting `position: relative` is all it takes to make "hidden"
+   text render fully visible (clip needs an absolute box, and width/height
+   don't constrain an in-flow inline). That exact bug shipped once, via
+   .wcd's blanket child rule. */
+.sr-only {
+  position: absolute !important;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+/* The couple's names, as a real display line — see the comment in
+   WeddingCountdown.tsx. Display serif, bold, full ink contrast (not
+   --muted), sized to visibly lead the card rather than caption it; the
+   giant day numeral right below still wins on sheer size, but this now
+   reads as "their names, then the number", not "a small label, then the
+   number". "&" borrows the same accent-italic move as "I do" so the two
+   flourishes read as one hand. */
+.wcd__couple {
+  margin: 0 0 6px;
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: clamp(19px, 4.2vw, 26px);
+  letter-spacing: 0.01em;
+  color: var(--ink);
+}
+.wcd__couple em { font-style: italic; font-weight: 500; color: var(--accent-text); }
 .wcd__days {
   display: flex;
   align-items: baseline;
