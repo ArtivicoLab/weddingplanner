@@ -148,12 +148,20 @@ export function Sidebar({ active }: { active: Route }) {
                 {label}
                 {route === "wedding" && <SidebarCountdown />}
                 {route === "vendors" && vendorCount > 0 && (
-                  <span className="sidebar__badge" title={`${vendorCount} vendor${vendorCount === 1 ? "" : "s"} being tracked`}>
+                  <span
+                    className="sidebar__badge"
+                    data-tour="vendors-sidebar-badge"
+                    title={`${vendorCount} vendor${vendorCount === 1 ? "" : "s"} being tracked`}
+                  >
                     {vendorCount}
                   </span>
                 )}
                 {route === "venues" && venueCount > 0 && (
-                  <span className="sidebar__badge" title={`${venueCount} venue${venueCount === 1 ? "" : "s"} being compared`}>
+                  <span
+                    className="sidebar__badge"
+                    data-tour="venues-sidebar-badge"
+                    title={`${venueCount} venue${venueCount === 1 ? "" : "s"} being compared`}
+                  >
                     {venueCount}
                   </span>
                 )}
@@ -167,12 +175,20 @@ export function Sidebar({ active }: { active: Route }) {
                   </span>
                 )}
                 {route === "appointments" && appointmentCount > 0 && (
-                  <span className="sidebar__badge" title={`${appointmentCount} appointment${appointmentCount === 1 ? "" : "s"} scheduled`}>
+                  <span
+                    className="sidebar__badge"
+                    data-tour="appointments-sidebar-badge"
+                    title={`${appointmentCount} appointment${appointmentCount === 1 ? "" : "s"} scheduled`}
+                  >
                     {appointmentCount}
                   </span>
                 )}
                 {route === "vendorquestions" && questionCount > 0 && (
-                  <span className="sidebar__badge" title={`${answeredCount} of ${questionCount} question${questionCount === 1 ? "" : "s"} answered`}>
+                  <span
+                    className="sidebar__badge"
+                    data-tour="vendorquestions-sidebar-badge"
+                    title={`${answeredCount} of ${questionCount} question${questionCount === 1 ? "" : "s"} answered`}
+                  >
                     {answeredCount}/{questionCount}
                   </span>
                 )}
@@ -197,6 +213,7 @@ export function Sidebar({ active }: { active: Route }) {
                 {route === "registry" && registryTotalValue > 0 && (
                   <span
                     className="sidebar__badge"
+                    data-tour="registry-sidebar-badge"
                     title={`${money(registryPurchasedValue, currency)} purchased of ${money(registryTotalValue, currency)} total registry value`}
                   >
                     {moneyCompact(registryPurchasedValue, currency)}/{moneyCompact(registryTotalValue, currency)}

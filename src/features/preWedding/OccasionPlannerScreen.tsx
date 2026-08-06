@@ -8,6 +8,7 @@
 // support a default-occasion prop (checked both — see CLAUDE.md's Batch C
 // brief).
 import { useMemo, useState } from "react";
+import { Checkbox } from "../../components/Checkbox";
 import { EmptyState } from "../../components/EmptyState";
 import { PageTourButton } from "../../components/PageTourButton";
 import { IconArrowRight, IconBudget, IconGuests, IconTasks } from "../../components/icons";
@@ -19,7 +20,7 @@ import { useSettings } from "../../stores/useSettings";
 import { navigate } from "../../router";
 import { onActivateKey } from "../../lib/a11y";
 import { dueLabel, fromISO, format, isValidISO, todayISO } from "../../lib/dates";
-import { money, PRIORITY_COLOR, TASK_STATUS_COLOR, TASK_STATUS_LABEL } from "../../lib/ui";
+import { money, TASK_STATUS_COLOR, TASK_STATUS_LABEL } from "../../lib/ui";
 import type { OccasionProfile } from "../../lib/types";
 
 type PlannerOccasion = "Engagement" | "BridalShower" | "Bachelorette";
@@ -34,7 +35,7 @@ interface Props {
 export function OccasionPlannerScreen({ occasion, title, subtitle, icon }: Props) {
   const { items: profiles, add: addProfile, update: updateProfile } = useOccasionProfiles();
   const { items: allGuests } = useGuests();
-  const { items: allTasks } = useTasks();
+  const { items: allTasks, update: updateTask } = useTasks();
   const { items: allExpenses } = useExpenses();
   const { currency } = useSettings();
 
@@ -107,19 +108,25 @@ export function OccasionPlannerScreen({ occasion, title, subtitle, icon }: Props
           <div className="taskgroup__card" style={{ boxShadow: "none", border: "none", padding: 0 }}>
             {tasks.map((t) => {
               const today = todayISO();
+              const isComplete = t.status === "Complete";
               return (
-                <div
-                  key={t.id}
-                  className="task"
-                  role="button"
-                  tabIndex={0}
-                  style={{ cursor: "pointer" }}
-                  onClick={() => navigate("tasks", { id: t.id })}
-                  onKeyDown={onActivateKey(() => navigate("tasks", { id: t.id }))}
-                >
-                  <span className="ring" style={{ borderColor: PRIORITY_COLOR[t.priority] }} aria-hidden />
-                  <span className="task__body">
-                    <span className="task__title">{t.task || "Untitled task"}</span>
+                <div key={t.id} className="task">
+                  <Checkbox
+                    checked={isComplete}
+                    onChange={() => updateTask(t.id, { status: isComplete ? "NotStarted" : "Complete" })}
+                    label={isComplete ? `Mark "${t.task || "task"}" as not complete` : `Mark "${t.task || "task"}" as complete`}
+                  />
+                  <span
+                    className="task__body"
+                    role="button"
+                    tabIndex={0}
+                    style={{ cursor: "pointer" }}
+                    onClick={() => navigate("tasks", { id: t.id })}
+                    onKeyDown={onActivateKey(() => navigate("tasks", { id: t.id }))}
+                  >
+                    <span className="task__title" style={isComplete ? { textDecoration: "line-through", opacity: 0.6 } : undefined}>
+                      {t.task || "Untitled task"}
+                    </span>
                     <span className="task__meta">
                       <span className="dotchip">
                         <span className="dotchip__dot" style={{ background: TASK_STATUS_COLOR[t.status] }} />

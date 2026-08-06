@@ -209,6 +209,7 @@ export function DashboardScreen() {
   // both the "over budget" attention row and the budget-health bar below.
   const pledged = totalContributed(contributors);
   const totalAvailable = totalBudget + pledged;
+  const remaining = totalAvailable - totalSpent;
 
   const rsvpYes = guests.filter((g) => g.rsvp === "Yes").length;
 
@@ -291,6 +292,10 @@ export function DashboardScreen() {
   ).length;
   const pendingRsvps = guests.filter((g) => g.rsvp === "Pending").length;
   const unsentInvitations = guests.filter((g) => !g.invitationSent).length;
+  // A real contradiction, not just an outstanding to-do like unsentInvitations
+  // above — an RSVP of Yes with no invitation ever logged as sent. Surfaced
+  // as its own hot row so it doesn't get lost inside the general count.
+  const attendingNotInvited = guests.filter((g) => g.rsvp === "Yes" && !g.invitationSent).length;
   const unseatedYes = guests.filter((g) => g.rsvp === "Yes" && !g.receptionRoomId).length;
   // Only surfaced once the reception chart is nearly done (>=90% of every
   // table's seats filled) — below that, empty seats are still normal, mid-
@@ -358,6 +363,14 @@ export function DashboardScreen() {
       value: String(unsentInvitations),
       onClick: () => navigate("guests"),
     },
+    attendingNotInvited > 0 && {
+      key: "attendingnotinvited",
+      hot: true,
+      title: "Attending, but not marked invited",
+      sub: "RSVP is yes with no invitation logged as sent",
+      value: String(attendingNotInvited),
+      onClick: () => navigate("guests"),
+    },
     vendorsWithBalance > 0 && {
       key: "vendorbal",
       hot: true,
@@ -376,7 +389,7 @@ export function DashboardScreen() {
     receptionFillPct >= 0.9 && openReceptionSeats > 0 && {
       key: "openseats",
       title: "Seats still open",
-      sub: `Reception is ${Math.round(receptionFillPct * 100)}% seated — almost there`,
+      sub: `Reception is ${Math.round(receptionFillPct * 100)}% seated, almost there`,
       value: String(openReceptionSeats),
       onClick: () => navigate("seating"),
     },
@@ -638,6 +651,18 @@ export function DashboardScreen() {
                           </span>
                         </button>
                       ))}
+                    {/* Same Remaining = totalAvailable - totalSpent formula as the
+                        Budget page's own stat tile, so this bottom line reads
+                        identically on both screens instead of drifting. */}
+                    <button className="list__row" onClick={() => navigate("budget")}>
+                      <span style={{ width: 9 }} />
+                      <span className="list__body">
+                        <span className="list__title" style={{ fontWeight: 700 }}>Remaining</span>
+                      </span>
+                      <span className="fs-13" style={{ fontWeight: 800, color: remaining < 0 ? "var(--alert)" : "var(--ink)" }}>
+                        {money(remaining, currency)}
+                      </span>
+                    </button>
                   </div>
                   {overBudget && (
                     <div className="fs-13" style={{ color: "var(--warn)", fontWeight: 700, marginTop: 6 }}>

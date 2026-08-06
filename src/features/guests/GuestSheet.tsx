@@ -287,6 +287,11 @@ export function GuestSheet({ open, guestId, onClose }: Props) {
           </label>
         </div>
       </div>
+      {rsvp === "Yes" && !invitationSent && (
+        <p className="fs-13" style={{ color: "var(--warn)", marginTop: -8, marginBottom: "var(--sp-4)" }}>
+          Marked attending, but invitation sent isn't checked yet. Attending is still allowed either way, just don't forget to check it once the invite actually goes out.
+        </p>
+      )}
 
       <div className="field">
         <label className="field__label" htmlFor="guest-sheet-arrival">Arrival time</label>

@@ -6,8 +6,9 @@ import { IconWedding } from "../../components/icons";
 import { PageTourButton } from "../../components/PageTourButton";
 import { WeddingCountdown } from "../../components/WeddingCountdown";
 import { useSettings } from "../../stores/useSettings";
+import { useVendors } from "../../stores/useVendors";
 import { fromISO, format, isValidISO } from "../../lib/dates";
-import { money } from "../../lib/ui";
+import { findVendorByName, money, vendorPaidInFull } from "../../lib/ui";
 import type { Settings } from "../../lib/types";
 
 export function WeddingScreen() {
@@ -38,8 +39,13 @@ export function WeddingScreen() {
     howWeMet,
     update,
   } = useSettings();
+  const { items: vendors } = useVendors();
 
   const hasDate = !!weddingDate && isValidISO(weddingDate);
+  // Loose name match against Vendors (see findVendorByName's doc comment) —
+  // Settings.venueName has no real FK to a Vendor record, so this is how
+  // "has the venue actually been paid" surfaces here at all.
+  const venueVendor = findVendorByName(vendors, venueName);
 
   return (
     <div>
@@ -198,7 +204,25 @@ export function WeddingScreen() {
         </div>
       </div>
 
-      <div className="section-title">Venue</div>
+      <div className="spread" style={{ alignItems: "baseline", marginBottom: 4 }}>
+        <div className="section-title" style={{ marginBottom: 0 }}>Venue</div>
+        {venueVendor && venueVendor.cost > 0 && (
+          <span
+            className="fs-13"
+            style={{
+              fontWeight: 700,
+              flex: "none",
+              color: vendorPaidInFull(venueVendor) ? "var(--success)" : venueVendor.totalPaid > 0 ? "var(--warn)" : "var(--muted)",
+            }}
+          >
+            {vendorPaidInFull(venueVendor)
+              ? "Paid in full"
+              : venueVendor.totalPaid > 0
+                ? `${money(venueVendor.totalPaid, currency)} paid`
+                : "Not paid yet"}
+          </span>
+        )}
+      </div>
       <div className="card" data-tour="wedding-venue" style={{ marginBottom: "var(--sp-4)" }}>
         <div className="field">
           <label className="field__label" htmlFor="wed-venue-name">Venue name</label>

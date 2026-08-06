@@ -229,6 +229,12 @@ export function buildSample(): Seed {
   }
 
   const vendors: Vendor[] = [
+    // Same name as Settings.venueName/WINNER_VENUE_NAME above, on purpose —
+    // Vendor.name is matched against Settings.venueName by plain string (see
+    // findVendorByName's doc comment) to show a paid badge on the Wedding
+    // page's Venue card, exactly like "mark winner" on Venue Comparison
+    // would produce for a real user.
+    vendor("Venue", WINNER_VENUE_NAME, "Confirmed", 8500, 8500, 5, "555-0100", "events@ivygardenestate.example", "Full buyout, ceremony + reception"),
     vendor("Photography", "Golden Hour Photography", "Booked", 3200, 800, 5, "555-0101", "hello@goldenhour.example", "Full-day coverage, two shooters"),
     vendor("Catering", "Harvest Table Catering", "Confirmed", 6800, 2200, 4, "555-0102", "events@harvesttable.example", "Plated dinner for 120"),
     vendor("DJ / Band", "The Night Owls", "Contacted", 1500, 0, 0, "555-0103", "booking@nightowls.example"),

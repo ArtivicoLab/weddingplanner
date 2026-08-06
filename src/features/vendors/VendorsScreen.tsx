@@ -14,7 +14,7 @@ import { useSettings } from "../../stores/useSettings";
 import { confirmDialog } from "../../stores/useConfirm";
 import { useToast } from "../../stores/useToast";
 import { onActivateKey } from "../../lib/a11y";
-import { money, VENDOR_STATUS_LABEL, VENDOR_STATUS_COLOR } from "../../lib/ui";
+import { money, vendorPaidInFull, VENDOR_STATUS_LABEL, VENDOR_STATUS_COLOR } from "../../lib/ui";
 import { VENDOR_STATUSES, type Vendor, type VendorStatus } from "../../lib/types";
 import { VendorSheet } from "./VendorSheet";
 
@@ -237,15 +237,10 @@ function VendorRow({
           <span
             className="fs-12"
             style={{
-              color:
-                vendor.totalPaid >= vendor.cost && vendor.totalPaid > 0
-                  ? "var(--success)"
-                  : vendor.totalPaid > 0
-                    ? "var(--warn)"
-                    : "var(--muted)",
+              color: vendorPaidInFull(vendor) ? "var(--success)" : vendor.totalPaid > 0 ? "var(--warn)" : "var(--muted)",
             }}
           >
-            {vendor.totalPaid >= vendor.cost && vendor.totalPaid > 0
+            {vendorPaidInFull(vendor)
               ? "Paid in full"
               : vendor.totalPaid > 0
                 ? `${money(vendor.totalPaid, currency)} paid`

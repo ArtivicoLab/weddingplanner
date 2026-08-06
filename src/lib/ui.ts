@@ -180,6 +180,26 @@ export function totalVendorPaid(vendors: Pick<Vendor, "totalPaid">[]): number {
   return vendors.reduce((a, v) => a + (v.totalPaid || 0), 0);
 }
 
+// Same "Paid in full" threshold as the Vendors list row and the "Mark as
+// paid in full" button — shared so a vendor's paid status reads identically
+// wherever it's surfaced (Vendors screen, the Venue field on the Wedding
+// page, the Wedding Day Guide) instead of each place re-deriving it slightly
+// differently.
+export function vendorPaidInFull(v: Pick<Vendor, "cost" | "totalPaid">): boolean {
+  return v.totalPaid >= v.cost && v.totalPaid > 0;
+}
+
+// Loose name match, not a real FK — same deliberate simplification as
+// guestGaveGift's guest-name matching above. Settings.venueName is free text
+// (auto-filled from Venue Comparison's "mark winner", or typed by hand) and
+// Vendor.name is separately free text too, so this is how "the venue" as a
+// Vendor record gets found at all: trimmed/lowercased exact match.
+export function findVendorByName(vendors: Vendor[], name: string): Vendor | undefined {
+  const key = name.trim().toLowerCase();
+  if (!key) return undefined;
+  return vendors.find((v) => v.name.trim().toLowerCase() === key);
+}
+
 // Contributors' pledged total — counted as an addition to Settings.totalBudget
 // everywhere money is totaled (Sidebar, Dashboard, Budget), not just shown as
 // a side stat, since a contribution genuinely grows what the couple can

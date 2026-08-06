@@ -5,10 +5,11 @@
 // takes its place.
 import { useEffect, useMemo, useState } from "react";
 import { Chip, ChipRow } from "../../components/Chip";
+import { Checkbox } from "../../components/Checkbox";
 import { EmptyState } from "../../components/EmptyState";
 import { FilterPanel } from "../../components/FilterPanel";
 import { PageTourButton } from "../../components/PageTourButton";
-import { IconPlus, IconSearch, IconTasks } from "../../components/icons";
+import { IconPlus, IconSearch, IconTasks, IconChevronDown, IconChevronUp } from "../../components/icons";
 import { TaskSheet } from "./TaskSheet";
 import { useTasks } from "../../stores/useTasks";
 import { onActivateKey } from "../../lib/a11y";
@@ -36,13 +37,18 @@ function byDueDate(a: Task, b: Task): number {
 }
 
 export function TasksScreen() {
-  const { items: tasks } = useTasks();
+  const { items: tasks, update } = useTasks();
+
+  function toggleComplete(t: Task) {
+    update(t.id, { status: t.status === "Complete" ? "NotStarted" : "Complete" });
+  }
 
   const [statusFilter, setStatusFilter] = useState<TaskStatus | "">("");
   const [priorityFilter, setPriorityFilter] = useState<Priority | "">("");
   const [occasionFilter, setOccasionFilter] = useState<Occasion | "" | "__all">("__all");
   const [sheetOpen, setSheetOpen] = useState(false);
   const [editId, setEditId] = useState<string | null>(null);
+  const [doneOpen, setDoneOpen] = useState(false);
 
   function openAdd() {
     setEditId(null);
@@ -78,6 +84,10 @@ export function TasksScreen() {
     () => filtered.filter((t) => t.status !== "Complete" && t.status !== "Cancelled"),
     [filtered]
   );
+  // Completed tasks stay reachable at the bottom instead of vanishing the
+  // moment they're checked off — collapsed by default so it doesn't compete
+  // for attention with what's still active.
+  const doneTasks = useMemo(() => filtered.filter((t) => t.status === "Complete"), [filtered]);
 
   const needsAttention = useMemo(
     () => active.filter((t) => dueVariant(t.dueDate, today) === "overdue").sort(byDueDate),
@@ -214,7 +224,7 @@ export function TasksScreen() {
           </div>
           <div className="taskgroup__card">
             {filtered.map((t) => (
-              <TaskRow key={t.id} task={t} today={today} onOpen={() => openTask(t.id)} />
+              <TaskRow key={t.id} task={t} today={today} onOpen={() => openTask(t.id)} onToggleComplete={() => toggleComplete(t)} />
             ))}
           </div>
         </div>
@@ -226,10 +236,37 @@ export function TasksScreen() {
         />
       ) : (
         <div data-tour="tasks-list">
-          <TaskGroup title="Needs attention" hot tasks={needsAttention} today={today} onOpen={openTask} />
-          <TaskGroup title="Coming up" tasks={comingUp} today={today} onOpen={openTask} />
-          <TaskGroup title="Scheduled" tasks={scheduled} today={today} onOpen={openTask} />
+          <TaskGroup title="Needs attention" hot tasks={needsAttention} today={today} onOpen={openTask} onToggleComplete={toggleComplete} />
+          <TaskGroup title="Coming up" tasks={comingUp} today={today} onOpen={openTask} onToggleComplete={toggleComplete} />
+          <TaskGroup title="Scheduled" tasks={scheduled} today={today} onOpen={openTask} onToggleComplete={toggleComplete} />
         </div>
+      )}
+
+      {!showResolvedFlat && doneTasks.length > 0 && (
+        <section className="taskgroup" style={{ marginTop: "var(--sp-4)" }}>
+          <div
+            className="taskgroup__head"
+            role="button"
+            tabIndex={0}
+            aria-expanded={doneOpen}
+            style={{ cursor: "pointer" }}
+            onClick={() => setDoneOpen((v) => !v)}
+            onKeyDown={onActivateKey(() => setDoneOpen((v) => !v))}
+          >
+            <h2>Done</h2>
+            <span style={{ marginLeft: "auto", display: "flex", alignItems: "center", gap: 8 }}>
+              <span className="taskgroup__count">{doneTasks.length}</span>
+              {doneOpen ? <IconChevronUp size={16} /> : <IconChevronDown size={16} />}
+            </span>
+          </div>
+          {doneOpen && (
+            <div className="taskgroup__card">
+              {doneTasks.map((t) => (
+                <TaskRow key={t.id} task={t} today={today} onOpen={() => openTask(t.id)} onToggleComplete={() => toggleComplete(t)} />
+              ))}
+            </div>
+          )}
+        </section>
       )}
 
       <TaskSheet open={sheetOpen} taskId={editId} onClose={() => setSheetOpen(false)} />
@@ -243,12 +280,14 @@ function TaskGroup({
   tasks,
   today,
   onOpen,
+  onToggleComplete,
 }: {
   title: string;
   hot?: boolean;
   tasks: Task[];
   today: string;
   onOpen: (id: string) => void;
+  onToggleComplete: (task: Task) => void;
 }) {
   if (tasks.length === 0) return null;
   return (
@@ -259,7 +298,7 @@ function TaskGroup({
       </div>
       <div className={`taskgroup__card${hot ? " taskgroup__card--hot" : ""}`}>
         {tasks.map((t) => (
-          <TaskRow key={t.id} task={t} today={today} onOpen={() => onOpen(t.id)} />
+          <TaskRow key={t.id} task={t} today={today} onOpen={() => onOpen(t.id)} onToggleComplete={() => onToggleComplete(t)} />
         ))}
       </div>
     </section>
@@ -270,24 +309,33 @@ function TaskRow({
   task,
   today,
   onOpen,
+  onToggleComplete,
 }: {
   task: Task;
   today: string;
   onOpen: () => void;
+  onToggleComplete: () => void;
 }) {
   const variant = dueVariant(task.dueDate, today);
+  const isComplete = task.status === "Complete";
   return (
-    <div
-      className="task"
-      role="button"
-      tabIndex={0}
-      style={{ cursor: "pointer" }}
-      onClick={onOpen}
-      onKeyDown={onActivateKey(onOpen)}
-    >
-      <span className="ring" style={{ borderColor: PRIORITY_COLOR[task.priority] }} aria-hidden />
-      <span className="task__body">
-        <span className="task__title">{task.task || "Untitled task"}</span>
+    <div className="task">
+      <Checkbox
+        checked={isComplete}
+        onChange={onToggleComplete}
+        label={isComplete ? `Mark "${task.task || "task"}" as not complete` : `Mark "${task.task || "task"}" as complete`}
+      />
+      <span
+        className="task__body"
+        role="button"
+        tabIndex={0}
+        style={{ cursor: "pointer" }}
+        onClick={onOpen}
+        onKeyDown={onActivateKey(onOpen)}
+      >
+        <span className="task__title" style={isComplete ? { textDecoration: "line-through", opacity: 0.6 } : undefined}>
+          {task.task || "Untitled task"}
+        </span>
         <span className="task__meta">
           <span className="pill" style={{ color: "var(--accent-text)", background: "var(--accent-soft)", border: "none" }}>
             {task.occasion ? OCCASION_LABEL[task.occasion] : "General"}

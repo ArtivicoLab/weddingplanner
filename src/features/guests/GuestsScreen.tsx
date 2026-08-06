@@ -16,7 +16,7 @@ import { FilterPanel } from "../../components/FilterPanel";
 import { PageTourButton } from "../../components/PageTourButton";
 import { BottomSheet } from "../../components/BottomSheet";
 import { Segmented } from "../../components/Segmented";
-import { IconGuests, IconPlus, IconSeat, IconSearch, IconSwap, IconUpload, IconPrint, IconChevronDown, IconChevronUp, IconGiftGiven } from "../../components/icons";
+import { IconGuests, IconPlus, IconSeat, IconSearch, IconSwap, IconUpload, IconPrint, IconChevronDown, IconChevronUp, IconGiftGiven, IconMail } from "../../components/icons";
 import { GuestTagChip, ChildChip } from "../../components/GuestTagChip";
 import { useGuests } from "../../stores/useGuests";
 import { useRooms } from "../../stores/useRooms";
@@ -746,6 +746,15 @@ function UnseatedGroup({
               >
                 <span className="task__title">
                   {g.name || "Unnamed guest"}
+                  {!g.invitationSent && (
+                    <span
+                      title={g.rsvp === "Yes" ? "Attending, but invitation not sent yet" : "Invitation not sent yet"}
+                      style={{ display: "inline-flex", verticalAlign: -2, marginLeft: 5, color: g.rsvp === "Yes" ? "var(--alert)" : "var(--warn)" }}
+                    >
+                      <IconMail size={13} aria-hidden />
+                      <span className="sr-only">{g.rsvp === "Yes" ? "Attending, but invitation not sent yet" : "Invitation not sent yet"}</span>
+                    </span>
+                  )}
                   {guestGaveGift(g.name, giftGiverNames) && (
                     <span title="Gave a gift" style={{ display: "inline-flex", verticalAlign: -2, marginLeft: 5, color: "var(--accent)" }}>
                       <IconGiftGiven size={13} aria-hidden />
@@ -897,6 +906,15 @@ function TableGroup({
                 <span className="task__body">
                   <span className="task__title">
                     {g.name || "Unnamed guest"}
+                    {!g.invitationSent && (
+                      <span
+                        title={g.rsvp === "Yes" ? "Attending, but invitation not sent yet" : "Invitation not sent yet"}
+                        style={{ display: "inline-flex", verticalAlign: -2, marginLeft: 5, color: g.rsvp === "Yes" ? "var(--alert)" : "var(--warn)" }}
+                      >
+                        <IconMail size={13} aria-hidden />
+                        <span className="sr-only">{g.rsvp === "Yes" ? "Attending, but invitation not sent yet" : "Invitation not sent yet"}</span>
+                      </span>
+                    )}
                     {guestGaveGift(g.name, giftGiverNames) && (
                       <span title="Gave a gift" style={{ display: "inline-flex", verticalAlign: -2, marginLeft: 5, color: "var(--accent)" }}>
                         <IconGiftGiven size={13} aria-hidden />

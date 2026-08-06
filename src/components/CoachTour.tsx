@@ -190,6 +190,12 @@ const STEPS: TourStep[] = [
     body: "How many vendors are booked or confirmed out of your total, and how much you've committed to spend." + EVERY_PAGE_REMINDER,
   },
   {
+    target: "vendors-sidebar-badge",
+    route: "vendors",
+    title: "The same number, in the nav",
+    body: "On wider screens, this sits right next to Vendors in the sidebar: how many vendors you're tracking in total, so you can check at a glance without opening this page.",
+  },
+  {
     target: "vendors-add",
     route: "vendors",
     title: "Add a vendor",
@@ -213,6 +219,12 @@ const STEPS: TourStep[] = [
     route: "venues",
     title: "Compare venues side by side",
     body: "Each card shows capacity, indoor/outdoor, contact info, and an estimated total from every fee you've entered." + EVERY_PAGE_REMINDER,
+  },
+  {
+    target: "venues-sidebar-badge",
+    route: "venues",
+    title: "The same number, in the nav",
+    body: "On wider screens, this sits right next to Venue Comparison in the sidebar: how many candidate venues you're weighing, so you can check at a glance without opening this page.",
   },
   {
     target: "venues-add",
@@ -614,6 +626,12 @@ const STEPS: TourStep[] = [
   },
   // ---------- appointments ----------
   {
+    target: "appointments-sidebar-badge",
+    route: "appointments",
+    title: "The same number, in the nav",
+    body: "On wider screens, this sits right next to Appointments in the sidebar: how many you have scheduled in total, so you can check at a glance without opening this page.",
+  },
+  {
     target: "appointments-add",
     route: "appointments",
     title: "Add an appointment",
@@ -772,6 +790,12 @@ const STEPS: TourStep[] = [
     body: "How many items are on your registry, their total value, and how many have already been purchased." + EVERY_PAGE_REMINDER,
   },
   {
+    target: "registry-sidebar-badge",
+    route: "registry",
+    title: "The same numbers, in the nav",
+    body: "On wider screens, this sits right next to Registry in the sidebar: value purchased so far versus your registry's total value, abbreviated to fit (like \"2.6k\") when the numbers get big.",
+  },
+  {
     target: "registry-add",
     route: "registry",
     title: "Add a wish list item",
@@ -841,6 +865,12 @@ const STEPS: TourStep[] = [
     body: "Every booking in order, earliest pickup first. Tap one to see the full details or edit it.",
   },
   // ---------- vendorquestions ----------
+  {
+    target: "vendorquestions-sidebar-badge",
+    route: "vendorquestions",
+    title: "The same numbers, in the nav",
+    body: "On wider screens, this sits right next to Vendor Questions in the sidebar: how many you've gotten an answer for out of your total, so you can check at a glance without opening this page.",
+  },
   {
     target: "vendorquestions-add",
     route: "vendorquestions",
