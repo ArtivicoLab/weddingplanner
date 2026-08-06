@@ -59,14 +59,7 @@ export function MoodboardScreen() {
             </button>
           </div>
 
-          <div
-            data-tour="moodboard-grid"
-            style={{
-              display: "grid",
-              gridTemplateColumns: "repeat(auto-fill, minmax(140px, 1fr))",
-              gap: 12,
-            }}
-          >
+          <div className="moodboard-grid" data-tour="moodboard-grid">
             {sorted.map((img) => (
               <MoodboardCell key={img.id} image={img} onOpen={() => openEdit(img.id)} />
             ))}

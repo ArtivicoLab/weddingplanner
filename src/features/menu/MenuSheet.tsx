@@ -186,11 +186,18 @@ export function MenuSheet({ open, itemId, defaultOccasion, onClose }: Props) {
         </div>
       </div>
 
-      <div className="field" style={{ display: "flex", alignItems: "center", gap: 10 }}>
-        <Checkbox checked={final} onChange={() => setFinal((v) => !v)} label="Mark as part of the final menu" />
-        <label className="field__label" style={{ margin: 0, cursor: "pointer" }} onClick={() => setFinal((v) => !v)}>
-          Made the final menu
-        </label>
+      <div className="field">
+        <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+          <Checkbox checked={final} onChange={() => setFinal((v) => !v)} label="Mark as part of the final menu" />
+          <label className="field__label" style={{ margin: 0, cursor: "pointer" }} onClick={() => setFinal((v) => !v)}>
+            Made the final menu
+          </label>
+        </div>
+        <p className="muted fs-13" style={{ marginTop: 6, marginBottom: 0 }}>
+          {final
+            ? "Checked: this item's cost counts toward Final Menu Cost and your Budget's Total Spent."
+            : "Unchecked: this item still shows under All Items as a candidate, but its cost isn't counted as spent yet."}
+        </p>
       </div>
 
       <button className={`btn btn--primary${editing ? " btn--stack" : ""}`} onClick={save} disabled={!canSave}>

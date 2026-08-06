@@ -3,7 +3,9 @@
 // occasion: "Honeymoon") but that's Phase 7's composed view, not this screen.
 import { useEffect, useMemo, useState } from "react";
 import { BottomSheet } from "../../components/BottomSheet";
+import { GuestPicker } from "../../components/GuestPicker";
 import { useAccommodation } from "../../stores/useAccommodation";
+import { useGuests } from "../../stores/useGuests";
 import { confirmDialog } from "../../stores/useConfirm";
 import { useToast } from "../../stores/useToast";
 import { OCCASIONS, OCCASION_LABEL, type Occasion } from "../../lib/types";
@@ -16,6 +18,7 @@ interface Props {
 
 export function AccommodationSheet({ open, bookingId, onClose }: Props) {
   const { items, add, update, remove } = useAccommodation();
+  const { items: guests } = useGuests();
   const { show } = useToast();
 
   const editing = useMemo(() => (bookingId ? items.find((i) => i.id === bookingId) ?? null : null), [bookingId, items]);
@@ -102,6 +105,7 @@ export function AccommodationSheet({ open, bookingId, onClose }: Props) {
         </select>
       </div>
 
+      <GuestPicker guests={guests} label="Or pick from your guests" onPick={(g) => setGuestName(g.name)} />
       <div className="field">
         <label className="field__label" htmlFor="accom-guest">Guest name</label>
         <input id="accom-guest" className="input" autoFocus value={guestName} onChange={(e) => setGuestName(e.target.value)} />

@@ -1268,7 +1268,10 @@ img { max-width: 100%; display: block; }
 .stat-row > .card + .card,
 .grid-2 > .card + .card,
 .grid-3 > .card + .card,
-.grid-4 > .card + .card { margin-top: 0; }
+.grid-4 > .card + .card,
+.moodboard-grid > .card + .card { margin-top: 0; }
+
+.moodboard-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 12px; }
 
 /* The app's signature motif: a delicate fading rule with a small gold
    diamond mark caught at its center, used everywhere a screen needs a soft
@@ -2416,6 +2419,24 @@ img { max-width: 100%; display: block; }
 .agenda__row { display: flex; align-items: center; gap: 11px; padding: 10.5px 0; border-bottom: 1px solid var(--hairline); }
 .agenda__row:last-child { border-bottom: none; padding-bottom: 2px; }
 .agenda__row--past { opacity: 0.55; }
+.agenda__row--done { opacity: 0.55; }
+.agenda__row--done .list__title { text-decoration: line-through; }
+.agenda__donetoggle {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  margin-top: 4px;
+  padding: 8px 0 2px;
+  border: none;
+  border-top: 1px solid var(--hairline);
+  background: none;
+  color: var(--muted);
+  font-size: 12.5px;
+  font-weight: 650;
+  cursor: pointer;
+}
+.agenda__donetoggle:hover { color: var(--ink); }
 .agenda__nowdot {
   width: 8px;
   height: 8px;
@@ -3253,6 +3274,20 @@ img { max-width: 100%; display: block; }
    lines. Full tables render quiet; a table with open seats gets the
    warn accent. Grid columns also survive printing far better than a
    page-long list. */
+.guide-editlink {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  border: none;
+  background: none;
+  padding: 0;
+  color: var(--accent-text);
+  font-size: 12.5px;
+  font-weight: 650;
+  cursor: pointer;
+  flex: none;
+}
+.guide-editlink:hover { text-decoration: underline; }
 .guide-seatstats {
   display: flex;
   flex-wrap: wrap;
@@ -3711,6 +3746,22 @@ img { max-width: 100%; display: block; }
 .app--dashboard .app__main .dashv2-row3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: var(--sp-4); }
 .app--dashboard .app__main .dashv2-row4 { display: grid; grid-template-columns: 1.4fr 1fr; gap: var(--sp-4); }
 .app--dashboard .app__main .dashv2-subhead { margin-top: var(--sp-5); }
+/* Rings, then holds still, then rings again — only applied while there's
+   actually something in attentionRows, so the motion means "look here",
+   not idle decoration once everything's clear. */
+.dashv2-bell--active { display: inline-flex; transform-origin: 50% 0%; animation: bell-rock 4s ease-in-out infinite; }
+@keyframes bell-rock {
+  0%, 55%, 100% { transform: rotate(0deg); }
+  6% { transform: rotate(-14deg); }
+  13% { transform: rotate(11deg); }
+  20% { transform: rotate(-8deg); }
+  27% { transform: rotate(5deg); }
+  34% { transform: rotate(-3deg); }
+  41% { transform: rotate(1.5deg); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .dashv2-bell--active { animation: none; }
+}
 /* The Dashboard's "your winning venue, ready to copy" callout — sits above
    the venue comparison list, only rendered once a venue is actually marked
    winner (see DashboardScreen's winnerVenue). Same accent-soft language as
@@ -3736,6 +3787,22 @@ img { max-width: 100%; display: block; }
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+/* Dashboard's Moodboard preview: first 4 images, same sortOrder as the
+   Moodboard screen itself, as a plain thumbnail strip rather than a data
+   list — a moodboard's whole point is the pictures, not stats about them. */
+.dashv2-moodboard-strip { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-top: 4px; }
+.dashv2-moodboard-thumb {
+  aspect-ratio: 1 / 1;
+  border-radius: var(--r-input);
+  overflow: hidden;
+  border: none;
+  padding: 0;
+  cursor: pointer;
+  background: var(--surface-2);
+}
+.dashv2-moodboard-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.dashv2-moodboard-thumb__empty { width: 100%; height: 100%; display: grid; place-items: center; color: var(--muted); }
 
 /* ---- segmented bar + percentage legend (spending by category, RSVPs) ----
    .chart-statusbar__track's own base rule (pill-shaped, see above) is

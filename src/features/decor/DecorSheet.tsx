@@ -7,6 +7,8 @@ import { useDecor } from "../../stores/useDecor";
 import { confirmDialog } from "../../stores/useConfirm";
 import { useToast } from "../../stores/useToast";
 import { DECOR_STATUSES, type BuyOrRent, type DecorStatus } from "../../lib/types";
+import { money } from "../../lib/ui";
+import { useSettings } from "../../stores/useSettings";
 
 interface Props {
   open: boolean;
@@ -25,6 +27,7 @@ const STATUS_LABEL: Record<DecorStatus, string> = {
 export function DecorSheet({ open, itemId, onClose }: Props) {
   const { items, add, update, remove } = useDecor();
   const { show } = useToast();
+  const { currency } = useSettings();
 
   const editing = useMemo(() => (itemId ? items.find((i) => i.id === itemId) ?? null : null), [itemId, items]);
 
@@ -37,6 +40,9 @@ export function DecorSheet({ open, itemId, onClose }: Props) {
   const [status, setStatus] = useState<DecorStatus>("ToBeDecided");
   const [photoUrl, setPhotoUrl] = useState("");
   const [notes, setNotes] = useState("");
+  const [amountPaid, setAmountPaid] = useState("");
+
+  const lineTotal = (Number(costPerUnit) || 0) * (Number(quantity) || 0);
 
   useEffect(() => {
     if (!open) return;
@@ -50,6 +56,7 @@ export function DecorSheet({ open, itemId, onClose }: Props) {
       setStatus(editing.status);
       setPhotoUrl(editing.photoUrl);
       setNotes(editing.notes);
+      setAmountPaid(editing.amountPaid || editing.amountPaid === 0 ? String(editing.amountPaid) : "");
     } else {
       setItem("");
       setLocation("");
@@ -60,6 +67,7 @@ export function DecorSheet({ open, itemId, onClose }: Props) {
       setStatus("ToBeDecided");
       setPhotoUrl("");
       setNotes("");
+      setAmountPaid("");
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, itemId]);
@@ -78,6 +86,7 @@ export function DecorSheet({ open, itemId, onClose }: Props) {
       status,
       photoUrl: photoUrl.trim(),
       notes,
+      amountPaid: Number(amountPaid) || 0,
     };
     if (editing) update(editing.id, patch);
     else add(patch);
@@ -145,6 +154,33 @@ export function DecorSheet({ open, itemId, onClose }: Props) {
           />
         </div>
       </div>
+
+      <div className="field">
+        <label className="field__label" htmlFor="decor-paid">
+          Amount paid{lineTotal > 0 ? ` (of ${money(lineTotal, currency)})` : ""}
+        </label>
+        <input
+          id="decor-paid"
+          className="input"
+          type="number"
+          inputMode="decimal"
+          min={0}
+          step="0.01"
+          value={amountPaid}
+          onFocus={(e) => e.target.select()}
+          onChange={(e) => setAmountPaid(e.target.value)}
+        />
+      </div>
+      {lineTotal > 0 && Number(amountPaid) !== lineTotal && (
+        <button
+          type="button"
+          className="btn btn--ghost btn--auto"
+          style={{ marginTop: -8, marginBottom: 14 }}
+          onClick={() => setAmountPaid(String(lineTotal))}
+        >
+          Mark as paid in full
+        </button>
+      )}
 
       <div className="field-row">
         <div className="field">

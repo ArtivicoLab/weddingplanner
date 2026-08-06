@@ -12,9 +12,11 @@ import { IconBudget, IconPlus, IconReceipt, IconTrash, IconExternalLink } from "
 import { useExpenses } from "../../stores/useExpenses";
 import { useVendors } from "../../stores/useVendors";
 import { useContributors } from "../../stores/useContributors";
+import { useMenu } from "../../stores/useMenu";
+import { useDecor } from "../../stores/useDecor";
 import { useSettings } from "../../stores/useSettings";
 import { onActivateKey } from "../../lib/a11y";
-import { categoryColor, money } from "../../lib/ui";
+import { categoryColor, decorItemCost, money, totalDecorPaid, totalFinalMenuCost } from "../../lib/ui";
 import { format, fromISO } from "../../lib/dates";
 import { OCCASIONS, OCCASION_LABEL, type Occasion } from "../../lib/types";
 import { ExpenseSheet } from "./ExpenseSheet";
@@ -25,6 +27,8 @@ export function BudgetScreen() {
   const { items: expenses } = useExpenses();
   const { items: vendors } = useVendors();
   const { items: contributors, add: addContributor, update: updateContributor, remove: removeContributor } = useContributors();
+  const { items: menuItems } = useMenu();
+  const { items: decorItems } = useDecor();
   const { currency, totalBudget, expenseCategories } = useSettings();
 
   const [categoryFilter, setCategoryFilter] = useState("");
@@ -34,20 +38,72 @@ export function BudgetScreen() {
 
   const expensesTotal = useMemo(() => expenses.reduce((a, e) => a + (e.amount || 0), 0), [expenses]);
 
+  // The Expense Log shows real Expense rows plus every final menu item and
+  // every decor item with money actually paid toward it, side by side, so
+  // that spend is actually visible where you'd go looking for it instead of
+  // only nudging the totals below. Both get a synthetic category (there's
+  // no closer match, and it's the one that makes the category filter
+  // actually catch them) and sort by updatedAt since neither has a real
+  // transaction date of its own. Decor's amount shown here is amountPaid,
+  // not the item's full cost — same figure totalDecorPaid feeds into
+  // totalSpent below, so the log can't disagree with the total. Vendor
+  // payments stay out of this list on purpose — a Vendor has no occasion at
+  // all, unlike a MenuItem (Reception/Rehearsal) or a DecorItem (General,
+  // for lack of one), so there's no honest way to place it in a chart or
+  // filter shaped around one; it keeps its own "Payment Progress by Vendor"
+  // section below.
+  const logRows = useMemo(() => {
+    const expenseRows = expenses.map((ex) => ({
+      id: ex.id,
+      sortKey: ex.date,
+      amount: ex.amount,
+      category: ex.category,
+      occasion: ex.occasion,
+      title: ex.details || ex.category || "Expense",
+      source: "expense" as const,
+    }));
+    const menuRows = menuItems
+      .filter((i) => i.final)
+      .map((i) => ({
+        id: i.id,
+        sortKey: i.updatedAt,
+        amount: (i.amount || 0) * (i.qty || 0),
+        category: "Catering",
+        occasion: i.occasion as Occasion | "",
+        title: i.item || "Menu item",
+        source: "menu" as const,
+      }));
+    const decorRows = decorItems
+      .filter((d) => d.amountPaid > 0)
+      .map((d) => ({
+        id: d.id,
+        sortKey: d.updatedAt,
+        amount: d.amountPaid,
+        category: "Decor",
+        occasion: "" as Occasion | "",
+        title: d.item || "Decor item",
+        source: "decor" as const,
+      }));
+    return [...expenseRows, ...menuRows, ...decorRows];
+  }, [expenses, menuItems, decorItems]);
+
+  // Same rows as the Expense Log below, so these two charts can't disagree
+  // with what the log itself shows once you filter to Catering or an
+  // occasion.
   const spendByCategory = useMemo(() => {
     const m = new Map<string, number>();
-    for (const ex of expenses) {
-      const key = ex.category || "Uncategorized";
-      m.set(key, (m.get(key) ?? 0) + (ex.amount || 0));
+    for (const row of logRows) {
+      const key = row.category || "Uncategorized";
+      m.set(key, (m.get(key) ?? 0) + (row.amount || 0));
     }
     return Array.from(m, ([label, value]) => ({ label, value, color: categoryColor(label) }));
-  }, [expenses]);
+  }, [logRows]);
 
   const spendByOccasion = useMemo(() => {
     const m = new Map<string, number>();
-    for (const ex of expenses) {
-      const key = ex.occasion ? OCCASION_LABEL[ex.occasion] : "General";
-      m.set(key, (m.get(key) ?? 0) + (ex.amount || 0));
+    for (const row of logRows) {
+      const key = row.occasion ? OCCASION_LABEL[row.occasion] : "General";
+      m.set(key, (m.get(key) ?? 0) + (row.amount || 0));
     }
     // Stable order: General first, then OCCASIONS order, so the chart doesn't
     // reshuffle as expenses are added/removed.
@@ -55,7 +111,7 @@ export function BudgetScreen() {
     return order
       .filter((label) => m.has(label))
       .map((label) => ({ label, value: m.get(label)! }));
-  }, [expenses]);
+  }, [logRows]);
 
   const paymentProgress = useMemo(
     () =>
@@ -66,14 +122,27 @@ export function BudgetScreen() {
   );
   const vendorPaidTotal = useMemo(() => paymentProgress.reduce((a, v) => a + (v.actual || 0), 0), [paymentProgress]);
   const vendorCostTotal = useMemo(() => paymentProgress.reduce((a, v) => a + (v.budget || 0), 0), [paymentProgress]);
-  // Total Spent counts vendor payments alongside the expense log — see
-  // totalVendorPaid's own doc comment (lib/ui.ts) for why: a vendor's
-  // already-paid amount previously showed up nowhere in the money picture
-  // at all. Spending by Category/Occasion above stay expense-only on
-  // purpose (a Vendor has no occasion, and lumping an undated vendor
-  // payment into a category breakdown would misrepresent when money
-  // actually moved) — only the headline total combines them.
-  const totalSpent = expensesTotal + vendorPaidTotal;
+  const menuCostTotal = useMemo(() => totalFinalMenuCost(menuItems), [menuItems]);
+
+  const decorProgress = useMemo(
+    () =>
+      decorItems
+        .filter((d) => decorItemCost(d) > 0 || d.amountPaid > 0)
+        .map((d) => ({ label: d.item || "Unnamed decor item", budget: decorItemCost(d), actual: d.amountPaid })),
+    [decorItems]
+  );
+  const decorPaidTotal = useMemo(() => totalDecorPaid(decorItems), [decorItems]);
+  const decorCostTotal = useMemo(() => decorProgress.reduce((a, d) => a + (d.budget || 0), 0), [decorProgress]);
+
+  // Total Spent counts vendor payments, the final Food & Drinks menu cost,
+  // and decor amounts paid alongside the expense log — see totalVendorPaid's,
+  // totalFinalMenuCost's, and totalDecorPaid's own doc comments (lib/ui.ts)
+  // for why: none of these previously showed up anywhere in the money
+  // picture at all. Menu items are also already inside expensesTotal's
+  // sibling logRows (below) for display, but NOT inside expensesTotal itself
+  // (that's Expense-only), so adding menuCostTotal/decorPaidTotal here is
+  // additive, not double-counted.
+  const totalSpent = expensesTotal + vendorPaidTotal + menuCostTotal + decorPaidTotal;
 
   const totalContributed = useMemo(() => contributors.reduce((a, c) => a + (c.amount || 0), 0), [contributors]);
   // What the couple set on the Wedding page is the base — contributions are
@@ -86,14 +155,14 @@ export function BudgetScreen() {
 
   const activeFilterCount = (categoryFilter ? 1 : 0) + (occasionFilter !== "__all" ? 1 : 0);
 
-  const filteredExpenses = useMemo(() => {
-    const list = expenses.filter((ex) => {
-      if (categoryFilter && ex.category !== categoryFilter) return false;
-      if (occasionFilter !== "__all" && ex.occasion !== occasionFilter) return false;
+  const filteredLogRows = useMemo(() => {
+    const list = logRows.filter((row) => {
+      if (categoryFilter && row.category !== categoryFilter) return false;
+      if (occasionFilter !== "__all" && row.occasion !== occasionFilter) return false;
       return true;
     });
-    return [...list].sort((a, b) => (b.date || "").localeCompare(a.date || ""));
-  }, [expenses, categoryFilter, occasionFilter]);
+    return [...list].sort((a, b) => (b.sortKey || "").localeCompare(a.sortKey || ""));
+  }, [logRows, categoryFilter, occasionFilter]);
 
   function openAdd() {
     setEditId(null);
@@ -188,6 +257,33 @@ export function BudgetScreen() {
 
       <div className="love-divider" />
 
+      <div className="spread" style={{ alignItems: "baseline", marginBottom: 4 }}>
+        <div className="section-title" style={{ marginBottom: 0 }}>Payment Progress by Decor</div>
+        {decorCostTotal > 0 && (
+          <span className="fs-13" style={{ fontWeight: 700, flex: "none" }}>
+            {money(decorPaidTotal, currency)}{" "}
+            <span className="muted" style={{ fontWeight: 500 }}>of {money(decorCostTotal, currency)} paid</span>
+          </span>
+        )}
+      </div>
+      {decorProgress.length > 0 && (
+        <p className="muted fs-13" style={{ marginTop: 0, marginBottom: 12 }}>
+          Amount paid on a decor item counts toward Total Spent above. Log it on the decor item itself
+          here, not as a second expense too, or it'll get counted twice.
+        </p>
+      )}
+      {decorProgress.length === 0 ? (
+        <div className="card">
+          <EmptyState icon={<IconBudget size={28} />} title="No decor costs logged" sub="Add a cost or a payment on Decor to see progress here." />
+        </div>
+      ) : (
+        <div className="card" data-tour="budget-decor-progress">
+          <GroupedBars data={decorProgress} />
+        </div>
+      )}
+
+      <div className="love-divider" />
+
       <div className="spread" style={{ marginBottom: 12 }}>
         <div className="section-title" style={{ marginBottom: 0 }}>Contributors</div>
       </div>
@@ -220,7 +316,7 @@ export function BudgetScreen() {
 
       <div className="section-title">Expense Log</div>
 
-      {expenses.length > 0 && (
+      {logRows.length > 0 && (
         <FilterPanel activeCount={activeFilterCount} dataTour="budget-filters">
           {expenseCategories.length > 0 && (
             <div className="field" style={{ marginBottom: 10 }}>
@@ -250,7 +346,7 @@ export function BudgetScreen() {
         </FilterPanel>
       )}
 
-      {expenses.length === 0 ? (
+      {logRows.length === 0 ? (
         <div className="card">
           <EmptyState
             icon={<IconReceipt size={28} />}
@@ -260,36 +356,59 @@ export function BudgetScreen() {
             <button className="btn btn--primary btn--auto" onClick={openAdd}>Add Expense</button>
           </EmptyState>
         </div>
-      ) : filteredExpenses.length === 0 ? (
+      ) : filteredLogRows.length === 0 ? (
         <div className="card">
           <EmptyState icon={<IconReceipt size={28} />} title="No expenses match these filters" sub="Try a different category or occasion." />
         </div>
       ) : (
         <div className="card expense-list" data-tour="budget-expense-log" style={{ padding: "4px 16px" }}>
-          {filteredExpenses.map((ex) => (
-            <div
-              key={ex.id}
-              className="task"
-              role="button"
-              tabIndex={0}
-              onClick={() => openEdit(ex.id)}
-              onKeyDown={onActivateKey(() => openEdit(ex.id))}
-              style={{ cursor: "pointer" }}
-            >
-              <span className="task__body">
-                <span className="task__title">{ex.details || ex.category || "Expense"}</span>
-                <span className="task__meta">
-                  <span className="muted fs-13">
-                    {format(fromISO(ex.date), "MMM d, yyyy")}
-                    {ex.category ? ` · ${ex.category}` : ""}
-                    {" · "}
-                    {ex.occasion ? OCCASION_LABEL[ex.occasion] : "General"}
+          {filteredLogRows.map((row) => {
+            const goToRow = () => {
+              if (row.source === "menu") navigate("menu");
+              else if (row.source === "decor") navigate("decor");
+              else openEdit(row.id);
+            };
+            return (
+              <div
+                key={row.id}
+                className="task"
+                role="button"
+                tabIndex={0}
+                onClick={goToRow}
+                onKeyDown={onActivateKey(goToRow)}
+                style={{ cursor: "pointer" }}
+              >
+                <span className="task__body">
+                  <span className="task__title">
+                    {row.title}
+                    {row.source === "menu" && (
+                      <span className="pill" style={{ marginLeft: 6, color: "var(--accent-text)", background: "var(--accent-soft)", border: "none" }}>
+                        Food &amp; Drinks
+                      </span>
+                    )}
+                    {row.source === "decor" && (
+                      <span className="pill" style={{ marginLeft: 6, color: "var(--accent-text)", background: "var(--accent-soft)", border: "none" }}>
+                        Decor
+                      </span>
+                    )}
+                  </span>
+                  <span className="task__meta">
+                    <span className="muted fs-13">
+                      {row.source === "menu"
+                        ? "Final menu item"
+                        : row.source === "decor"
+                          ? "Amount paid"
+                          : format(fromISO(row.sortKey), "MMM d, yyyy")}
+                      {row.category ? ` · ${row.category}` : ""}
+                      {" · "}
+                      {row.occasion ? OCCASION_LABEL[row.occasion] : "General"}
+                    </span>
                   </span>
                 </span>
-              </span>
-              <span style={{ fontWeight: 700, flex: "none" }}>{money(ex.amount, currency)}</span>
-            </div>
-          ))}
+                <span style={{ fontWeight: 700, flex: "none" }}>{money(row.amount, currency)}</span>
+              </div>
+            );
+          })}
         </div>
       )}
 

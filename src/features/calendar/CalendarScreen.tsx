@@ -10,6 +10,7 @@ import { useTasks } from "../../stores/useTasks";
 import { useSettings } from "../../stores/useSettings";
 import { useAppointments } from "../../stores/useAppointments";
 import { useCalendarEntries } from "../../stores/useCalendarEntries";
+import { useAccommodation } from "../../stores/useAccommodation";
 import { confirmDialog } from "../../stores/useConfirm";
 import { useToast } from "../../stores/useToast";
 import { TaskSheet } from "../tasks/TaskSheet";
@@ -17,7 +18,7 @@ import { Checkbox } from "../../components/Checkbox";
 import { EmptyState } from "../../components/EmptyState";
 import { PageTourButton } from "../../components/PageTourButton";
 import { navigate } from "../../router";
-import { IconChevronLeft, IconChevron, IconPlus, IconWedding, IconAppointments } from "../../components/icons";
+import { IconChevronLeft, IconChevron, IconChevronDown, IconChevronUp, IconPlus, IconWedding, IconAppointments } from "../../components/icons";
 import {
   addMonthsISO,
   dayNum,
@@ -35,15 +36,42 @@ import {
   formatTimeOfDay,
 } from "../../lib/dates";
 import { PRIORITY_COLOR, PRIORITY_LABEL } from "../../lib/ui";
-import { PRIORITIES, type Task } from "../../lib/types";
+import { PRIORITIES, type AccommodationBooking, type Task } from "../../lib/types";
 
-// Distinct dot colors for the two extra date sources this screen overlays on
-// top of task-priority dots — reusing existing tokens rather than inventing
-// new ones (accent-2 is already used elsewhere as a general "secondary"
-// fill; cat-teal is an existing pastel not otherwise used by the priority
-// ramp or the wedding-day marker).
+// Distinct dot colors for the extra date sources this screen overlays on top
+// of task-priority dots — reusing existing tokens rather than inventing new
+// ones (accent-2 is already used elsewhere as a general "secondary" fill;
+// cat-teal is an existing pastel not otherwise used by the priority ramp or
+// the wedding-day marker; cat-sky matches Accommodation's own sidebar icon
+// color, so the dot reads as "the same blue" without adding a new token).
 const APPOINTMENT_DOT_COLOR = "var(--accent-2)";
 const CALENDAR_ENTRY_DOT_COLOR = "var(--cat-teal)";
+const ACCOMMODATION_DOT_COLOR = "var(--cat-sky)";
+
+interface AccommodationEvent {
+  booking: AccommodationBooking;
+  kind: "checkin" | "checkout";
+  date: string;
+  time: string;
+}
+
+interface AgendaRow {
+  key: string;
+  date: string;
+  ringColor: string;
+  title: string;
+  sub: string;
+  right: string;
+  // The ring on the left reads as a checkbox (confirmed live: "what seems to
+  // be checkcircles in agenda are none functional") but it's really just a
+  // type/priority color swatch — tapping a row opens or navigates, it never
+  // toggles anything. Rather than wire the ring up as a real control
+  // (appointments and accommodation have no "done" concept to toggle at
+  // all), done items sort into their own collapsible section below instead
+  // of sitting undistinguished among what's still ahead.
+  done: boolean;
+  onClick: () => void;
+}
 
 function isWeekendISO(iso: string): boolean {
   const d = fromISO(iso).getDay();
@@ -55,11 +83,13 @@ export function CalendarScreen() {
   const { weekStart, weddingDate, update: updateSettings } = useSettings();
   const { items: appointments } = useAppointments();
   const { items: calendarEntries, add: addCalendarEntry, update: updateCalendarEntry, remove: removeCalendarEntry } = useCalendarEntries();
+  const { items: accommodationBookings } = useAccommodation();
   const { show: showToast } = useToast();
 
   const [anchor, setAnchor] = useState(todayISO());
   const [addOpen, setAddOpen] = useState(false);
   const [addDueDate, setAddDueDate] = useState<string | null>(null);
+  const [showDone, setShowDone] = useState(false);
 
   const today = todayISO();
   const hasWeddingDate = !!weddingDate && isValidISO(weddingDate);
@@ -103,6 +133,30 @@ export function CalendarScreen() {
     return m;
   }, [calendarEntries]);
 
+  // Two calendar events per booking, not one — a guest's check-in and
+  // check-out are separate days that each deserve their own marker, same as
+  // this screen already treats every other date-bearing item as one event
+  // per date rather than trying to draw a multi-day span (see the file-top
+  // comment on calendarLayout.ts).
+  const accommodationEvents = useMemo(() => {
+    const list: AccommodationEvent[] = [];
+    for (const b of accommodationBookings) {
+      if (b.checkInDate) list.push({ booking: b, kind: "checkin", date: b.checkInDate, time: b.checkInTime });
+      if (b.checkOutDate) list.push({ booking: b, kind: "checkout", date: b.checkOutDate, time: b.checkOutTime });
+    }
+    return list;
+  }, [accommodationBookings]);
+
+  const accommodationByDate = useMemo(() => {
+    const m = new Map<string, AccommodationEvent[]>();
+    for (const e of accommodationEvents) {
+      if (!m.has(e.date)) m.set(e.date, []);
+      m.get(e.date)!.push(e);
+    }
+    for (const list of m.values()) list.sort((a, b) => (a.time || "").localeCompare(b.time || ""));
+    return m;
+  }, [accommodationEvents]);
+
   const monthStart = gridDates.find((d) => inSameMonth(d, anchor)) ?? anchor;
   const monthEnd = [...gridDates].reverse().find((d) => inSameMonth(d, anchor)) ?? anchor;
 
@@ -120,12 +174,23 @@ export function CalendarScreen() {
         .sort((a, b) => (a.date === b.date ? (a.time || "").localeCompare(b.time || "") : a.date < b.date ? -1 : 1)),
     [appointments, monthStart, monthEnd]
   );
+  // Done entries used to be filtered out here entirely, silently diverging
+  // from the grid above (which already shows a done entry, just dimmed via
+  // .calcell__evt--done) — now they flow through and land in the Agenda's
+  // own collapsible Done section below instead of vanishing.
   const monthEntries = useMemo(
     () =>
       calendarEntries
-        .filter((c) => c.dueDate && c.dueDate >= monthStart && c.dueDate <= monthEnd && !c.done)
+        .filter((c) => c.dueDate && c.dueDate >= monthStart && c.dueDate <= monthEnd)
         .sort((a, b) => (a.dueDate < b.dueDate ? -1 : a.dueDate > b.dueDate ? 1 : 0)),
     [calendarEntries, monthStart, monthEnd]
+  );
+  const monthAccommodation = useMemo(
+    () =>
+      accommodationEvents
+        .filter((e) => e.date >= monthStart && e.date <= monthEnd)
+        .sort((a, b) => (a.date === b.date ? (a.time || "").localeCompare(b.time || "") : a.date < b.date ? -1 : 1)),
+    [accommodationEvents, monthStart, monthEnd]
   );
   // The rail's "Agenda" list used to be tasks-only, silently dropping every
   // appointment/extra-entry due this month even though the grid above
@@ -133,15 +198,6 @@ export function CalendarScreen() {
   // them complete. One shared row shape (a colored ring instead of a
   // priority-only one, so it still fits a task's ring styling) instead of
   // three near-identical row renders.
-  interface AgendaRow {
-    key: string;
-    date: string;
-    ringColor: string;
-    title: string;
-    sub: string;
-    right: string;
-    onClick: () => void;
-  }
   const agendaRows: AgendaRow[] = [
     ...monthTasks.map((t) => ({
       key: `t-${t.id}`,
@@ -150,6 +206,7 @@ export function CalendarScreen() {
       title: t.task || "Untitled task",
       sub: format(fromISO(t.dueDate), "MMM d"),
       right: dueLabel(t.dueDate, today),
+      done: t.status === "Complete" || t.status === "Cancelled",
       onClick: () => openAddOn(t.dueDate),
     })),
     ...monthAppointments.map((a) => ({
@@ -159,6 +216,7 @@ export function CalendarScreen() {
       title: a.title || "Appointment",
       sub: `${format(fromISO(a.date), "MMM d")}${a.time ? ` · ${formatTimeOfDay(a.time)}` : ""}`,
       right: "Appt",
+      done: false,
       onClick: () => navigate("appointments"),
     })),
     ...monthEntries.map((c) => ({
@@ -168,9 +226,22 @@ export function CalendarScreen() {
       title: c.title || "Reminder",
       sub: format(fromISO(c.dueDate), "MMM d"),
       right: dueLabel(c.dueDate, today),
+      done: c.done,
       onClick: () => openAddOn(c.dueDate),
     })),
+    ...monthAccommodation.map((e) => ({
+      key: `ac-${e.booking.id}-${e.kind}`,
+      date: e.date,
+      ringColor: ACCOMMODATION_DOT_COLOR,
+      title: `${e.kind === "checkin" ? "Check-in" : "Check-out"}: ${e.booking.accommodationName || "Accommodation"}`,
+      sub: `${format(fromISO(e.date), "MMM d")}${e.time ? ` · ${formatTimeOfDay(e.time)}` : ""}`,
+      right: e.kind === "checkin" ? "Check-in" : "Check-out",
+      done: false,
+      onClick: () => navigate("accommodation"),
+    })),
   ].sort((a, b) => (a.date === b.date ? 0 : a.date < b.date ? -1 : 1));
+  const activeAgendaRows = agendaRows.filter((r) => !r.done);
+  const doneAgendaRows = agendaRows.filter((r) => r.done);
 
   // No wedding date set yet: tapping ANY day offers to set it right there
   // (declining falls through to the normal add-a-task flow below) — the
@@ -260,6 +331,10 @@ export function CalendarScreen() {
             <span className="dotchip__dot" style={{ background: CALENDAR_ENTRY_DOT_COLOR }} />
             Extra entry
           </span>
+          <span className="dotchip">
+            <span className="dotchip__dot" style={{ background: ACCOMMODATION_DOT_COLOR }} />
+            Check-in / Check-out
+          </span>
         </div>
       </div>
 
@@ -282,13 +357,15 @@ export function CalendarScreen() {
                     const dayTasks = tasksByDate.get(d) ?? [];
                     const dayAppts = appointmentsByDate.get(d) ?? [];
                     const dayEntries = entriesByDate.get(d) ?? [];
+                    const dayAccommodation = accommodationByDate.get(d) ?? [];
                     // One merged, labeled line per item — tasks first (the
                     // primary content), then time-sorted appointments, then
-                    // extra entries. Every day cell is the same fixed height
-                    // (see .calcell), so a busy day scrolls its own item
-                    // list internally (.calcell__evts) instead of growing
-                    // the whole week row or hiding items behind "+N more" —
-                    // nothing here is ever capped or sliced.
+                    // extra entries, then accommodation check-ins/outs. Every
+                    // day cell is the same fixed height (see .calcell), so a
+                    // busy day scrolls its own item list internally
+                    // (.calcell__evts) instead of growing the whole week row
+                    // or hiding items behind "+N more" — nothing here is
+                    // ever capped or sliced.
                     const lines = [
                       ...dayTasks.map((t) => ({
                         key: `t-${t.id}`,
@@ -307,6 +384,12 @@ export function CalendarScreen() {
                         color: CALENDAR_ENTRY_DOT_COLOR,
                         text: c.title || "Reminder",
                         done: c.done,
+                      })),
+                      ...dayAccommodation.map((e) => ({
+                        key: `ac-${e.booking.id}-${e.kind}`,
+                        color: ACCOMMODATION_DOT_COLOR,
+                        text: `${e.time ? `${formatTimeOfDay(e.time)} ` : ""}${e.kind === "checkin" ? "Check-in" : "Check-out"}: ${e.booking.accommodationName || "Accommodation"}`,
+                        done: false,
                       })),
                     ];
                     return (
@@ -388,6 +471,10 @@ export function CalendarScreen() {
                 <span className="mstat-row__label">Appointments</span>
                 <span className="mstat-row__value">{monthAppointments.length}</span>
               </div>
+              <div className="mstat-row">
+                <span className="mstat-row__label">Check-ins</span>
+                <span className="mstat-row__value">{monthAccommodation.filter((e) => e.kind === "checkin").length}</span>
+              </div>
             </div>
           </div>
 
@@ -395,22 +482,30 @@ export function CalendarScreen() {
             <div className="card rail-card">
               <div className="section-title">Agenda</div>
               <div className="list">
-                {agendaRows.map((r) => (
-                  <button
-                    key={r.key}
-                    className="agenda__row"
-                    onClick={r.onClick}
-                    style={{ width: "100%", border: "none", background: "none", textAlign: "left" }}
-                  >
-                    <span className="ring" style={{ borderColor: r.ringColor }} />
-                    <span className="list__body">
-                      <span className="list__title">{r.title}</span>
-                      <span className="list__sub">{r.sub}</span>
-                    </span>
-                    <span className="duelabel">{r.right}</span>
-                  </button>
-                ))}
+                {activeAgendaRows.length === 0 ? (
+                  <p className="muted fs-13" style={{ margin: 0 }}>Nothing left this month.</p>
+                ) : (
+                  activeAgendaRows.map((r) => <AgendaRowButton key={r.key} row={r} />)
+                )}
               </div>
+              {doneAgendaRows.length > 0 && (
+                <>
+                  <button
+                    type="button"
+                    className="agenda__donetoggle"
+                    onClick={() => setShowDone((v) => !v)}
+                    aria-expanded={showDone}
+                  >
+                    {showDone ? <IconChevronUp size={14} /> : <IconChevronDown size={14} />}
+                    {doneAgendaRows.length} done
+                  </button>
+                  {showDone && (
+                    <div className="list">
+                      {doneAgendaRows.map((r) => <AgendaRowButton key={r.key} row={r} />)}
+                    </div>
+                  )}
+                </>
+              )}
             </div>
           )}
 
@@ -467,6 +562,23 @@ export function CalendarScreen() {
 
       <TaskSheet open={addOpen} taskId={null} initialDueDate={addDueDate ?? undefined} onClose={() => setAddOpen(false)} />
     </div>
+  );
+}
+
+function AgendaRowButton({ row }: { row: AgendaRow }) {
+  return (
+    <button
+      className={`agenda__row${row.done ? " agenda__row--done" : ""}`}
+      onClick={row.onClick}
+      style={{ width: "100%", border: "none", background: "none", textAlign: "left" }}
+    >
+      <span className="ring" style={{ borderColor: row.ringColor }} />
+      <span className="list__body">
+        <span className="list__title">{row.title}</span>
+        <span className="list__sub">{row.sub}</span>
+      </span>
+      <span className="duelabel">{row.right}</span>
+    </button>
   );
 }
 

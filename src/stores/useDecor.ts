@@ -11,4 +11,5 @@ export const useDecor = createCrud<DecorItem>("decorItems", () => ({
   status: "ToBeDecided",
   photoUrl: "",
   notes: "",
+  amountPaid: 0,
 }));

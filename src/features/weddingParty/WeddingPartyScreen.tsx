@@ -2,7 +2,8 @@
 // (Bride / Groom section headers). Own collection, distinct from the general
 // Guest List — carries duties/gift-idea fields the reference product tracks
 // separately.
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { routeQuery } from "../../router";
 import { EmptyState } from "../../components/EmptyState";
 import { PageTourButton } from "../../components/PageTourButton";
 import { Segmented } from "../../components/Segmented";
@@ -27,6 +28,14 @@ type Tab = "party" | "aisle";
 
 export function WeddingPartyScreen() {
   const [tab, setTab] = useState<Tab>("party");
+
+  // A link elsewhere in the app (the Wedding Day Guide's Aisle Order
+  // section) can land here already switched to the Aisle Order tab via
+  // ?tab=aisle, instead of dropping onto the Wedding Party tab and leaving
+  // the visitor to find Aisle Order themselves.
+  useEffect(() => {
+    if (routeQuery().get("tab") === "aisle") setTab("aisle");
+  }, []);
 
   return (
     <div>

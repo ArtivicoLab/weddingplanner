@@ -10,7 +10,7 @@ import { IconPlus } from "../../components/icons";
 import { useDecor } from "../../stores/useDecor";
 import { useSettings } from "../../stores/useSettings";
 import { onActivateKey } from "../../lib/a11y";
-import { money } from "../../lib/ui";
+import { decorItemCost, decorPaidInFull, money, totalDecorCost, totalDecorPaid } from "../../lib/ui";
 import { DECOR_STATUSES, type DecorItem, type DecorStatus } from "../../lib/types";
 import { DecorSheet } from "./DecorSheet";
 
@@ -34,10 +34,8 @@ export function DecorScreen() {
   const [sheetOpen, setSheetOpen] = useState(false);
   const [editId, setEditId] = useState<string | null>(null);
 
-  const totalCost = useMemo(
-    () => items.reduce((a, d) => a + (d.costPerUnit || 0) * (d.quantity || 0), 0),
-    [items]
-  );
+  const totalCost = useMemo(() => totalDecorCost(items), [items]);
+  const totalPaid = useMemo(() => totalDecorPaid(items), [items]);
   const statusCounts = useMemo(() => {
     const m = new Map<DecorStatus, number>();
     for (const d of items) m.set(d.status, (m.get(d.status) ?? 0) + 1);
@@ -90,10 +88,14 @@ export function DecorScreen() {
         </EmptyState>
       ) : (
         <>
-          <div className="stat-row" style={{ marginBottom: "var(--sp-4)" }} data-tour="decor-stats">
+          <div className="stat-row" style={{ marginBottom: 8 }} data-tour="decor-stats">
             <div className="card stat">
               <div className="k">Total cost</div>
               <div className="v">{money(totalCost, currency)}</div>
+            </div>
+            <div className="card stat">
+              <div className="k">Paid so far</div>
+              <div className="v">{money(totalPaid, currency)}</div>
             </div>
             {DECOR_STATUSES.map((s) => (
               <div className="card stat" key={s}>
@@ -102,6 +104,10 @@ export function DecorScreen() {
               </div>
             ))}
           </div>
+          <p className="muted fs-13" style={{ marginTop: 0, marginBottom: "var(--sp-4)" }}>
+            Amount paid counts toward Total Spent on the Budget page automatically. No need to log it as a
+            separate expense too.
+          </p>
 
           <div style={{ display: "flex", gap: 12, marginBottom: "var(--sp-4)", flexWrap: "wrap" }}>
             <button className="btn btn--primary btn--auto" data-tour="decor-add" onClick={openAdd}>
@@ -153,7 +159,7 @@ export function DecorScreen() {
 }
 
 function DecorRow({ item, currency, onOpen }: { item: DecorItem; currency: string; onOpen: () => void }) {
-  const lineTotal = (item.costPerUnit || 0) * (item.quantity || 0);
+  const lineTotal = decorItemCost(item);
   return (
     <div className="task" role="button" tabIndex={0} style={{ cursor: "pointer" }} onClick={onOpen} onKeyDown={onActivateKey(onOpen)}>
       <span className="task__body">
@@ -168,7 +174,17 @@ function DecorRow({ item, currency, onOpen }: { item: DecorItem; currency: strin
           {item.vendor && <span className="dotchip">{item.vendor}</span>}
         </span>
       </span>
-      {lineTotal > 0 && <span style={{ fontWeight: 700, flex: "none" }}>{money(lineTotal, currency)}</span>}
+      {lineTotal > 0 && (
+        <span style={{ display: "flex", flexDirection: "column", alignItems: "flex-end", flex: "none" }}>
+          <span style={{ fontWeight: 700 }}>{money(lineTotal, currency)}</span>
+          <span
+            className="fs-12"
+            style={{ color: decorPaidInFull(item) ? "var(--success)" : item.amountPaid > 0 ? "var(--warn)" : "var(--muted)" }}
+          >
+            {decorPaidInFull(item) ? "Paid in full" : item.amountPaid > 0 ? `${money(item.amountPaid, currency)} paid` : "Not paid yet"}
+          </span>
+        </span>
+      )}
     </div>
   );
 }

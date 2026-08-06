@@ -1,8 +1,10 @@
 // Add/edit sheet for a single AttireItem.
 import { useEffect, useMemo, useState } from "react";
 import { BottomSheet } from "../../components/BottomSheet";
+import { GuestPicker } from "../../components/GuestPicker";
 import { ImageUrlField } from "../../components/ImageUrlField";
 import { useAttire } from "../../stores/useAttire";
+import { useGuests } from "../../stores/useGuests";
 import { confirmDialog } from "../../stores/useConfirm";
 import { useToast } from "../../stores/useToast";
 import { ATTIRE_CATEGORIES, OCCASIONS, OCCASION_LABEL, type AttireCategory, type Occasion } from "../../lib/types";
@@ -15,6 +17,7 @@ interface Props {
 
 export function AttireSheet({ open, itemId, onClose }: Props) {
   const { items, add, update, remove } = useAttire();
+  const { items: guests } = useGuests();
   const { show } = useToast();
 
   const editing = useMemo(() => (itemId ? items.find((i) => i.id === itemId) ?? null : null), [itemId, items]);
@@ -85,6 +88,7 @@ export function AttireSheet({ open, itemId, onClose }: Props) {
         </select>
       </div>
 
+      <GuestPicker guests={guests} label="Or pick from your guests" onPick={(g) => setForPersonOrRole(g.name)} />
       <div className="field">
         <label className="field__label" htmlFor="attire-person">For</label>
         <input

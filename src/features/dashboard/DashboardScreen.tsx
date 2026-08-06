@@ -10,12 +10,15 @@ import { useExpenses } from "../../stores/useExpenses";
 import { useGuests } from "../../stores/useGuests";
 import { useRooms } from "../../stores/useRooms";
 import { useVendors } from "../../stores/useVendors";
+import { useMenu } from "../../stores/useMenu";
+import { useDecor } from "../../stores/useDecor";
 import { useAppointments } from "../../stores/useAppointments";
 import { useCalendarEntries } from "../../stores/useCalendarEntries";
 import { useContributors } from "../../stores/useContributors";
 import { useOccasionProfiles } from "../../stores/useOccasionProfiles";
 import { useStationery } from "../../stores/useStationery";
 import { useVenueOptions } from "../../stores/useVenueOptions";
+import { useMoodboard } from "../../stores/useMoodboard";
 import { useSettings } from "../../stores/useSettings";
 import { OCCASION_LABEL, TASK_STATUSES, VENDOR_STATUSES } from "../../lib/types";
 import { CountUp } from "../../components/CountUp";
@@ -41,6 +44,8 @@ import {
   pct,
   totalVendorPaid,
   totalContributed,
+  totalFinalMenuCost,
+  totalDecorPaid,
   venueOptionTotal,
   PRIORITY_COLOR,
   TASK_STATUS_LABEL,
@@ -51,7 +56,7 @@ import {
   RSVP_COLOR,
 } from "../../lib/ui";
 import { navigate, type Route } from "../../router";
-import { IconBell, IconCopy, IconDollar, IconGuests, IconVenue, IconWedding } from "../../components/icons";
+import { IconBell, IconCopy, IconDollar, IconGuests, IconMoodboard, IconVenue, IconWedding } from "../../components/icons";
 import { useToast } from "../../stores/useToast";
 
 function StatTile({
@@ -179,12 +184,15 @@ export function DashboardScreen() {
   const { items: guests } = useGuests();
   const { items: rooms } = useRooms();
   const { items: vendors } = useVendors();
+  const { items: menuItems } = useMenu();
+  const { items: decorItems } = useDecor();
   const { items: appointments } = useAppointments();
   const { items: calendarEntries } = useCalendarEntries();
   const { items: contributors } = useContributors();
   const { items: occasionProfiles } = useOccasionProfiles();
   const { items: stationeryItems } = useStationery();
   const { items: venueOptions } = useVenueOptions();
+  const { items: moodboardImages } = useMoodboard();
   const { currency, weekStart, partner1Name, partner2Name, weddingDate, weddingTime, proposalDate, venueName, totalBudget } = useSettings();
   const { show: showToast } = useToast();
 
@@ -198,11 +206,16 @@ export function DashboardScreen() {
   const completeTasks = activeTasks.filter((t) => t.status === "Complete");
   const checklistPct = activeTasks.length ? pct(completeTasks.length, activeTasks.length) : 0;
 
-  // Includes vendor payments, not just the expense log — see
-  // totalVendorPaid's own doc comment for why a vendor's already-paid
-  // amount has to land somewhere in this total (it previously showed up
-  // nowhere: not here, and excluded from vendorOwed below by construction).
-  const totalSpent = expenses.reduce((a, x) => a + (x.amount || 0), 0) + totalVendorPaid(vendors);
+  // Includes vendor payments, the final menu cost, and decor amounts paid,
+  // not just the expense log — see totalVendorPaid's, totalFinalMenuCost's,
+  // and totalDecorPaid's own doc comments for why each has to land somewhere
+  // in this total (they previously showed up nowhere: not here, and vendor
+  // payments were excluded from vendorOwed below by construction).
+  const totalSpent =
+    expenses.reduce((a, x) => a + (x.amount || 0), 0) +
+    totalVendorPaid(vendors) +
+    totalFinalMenuCost(menuItems) +
+    totalDecorPaid(decorItems);
   // Contributors' pledges are a real addition to totalBudget, same
   // relationship as the Budget screen's own totalAvailable — see
   // totalContributed's doc comment. Computed early so it's available to
@@ -269,6 +282,11 @@ export function DashboardScreen() {
     .slice(0, 4);
   const winnerVenue = venueOptions.find((v) => v.isWinner);
 
+  // ---- moodboard: same sortOrder the Moodboard screen itself uses, first 4 only ----
+  const moodboardPreview = [...moodboardImages]
+    .sort((a, b) => a.sortOrder - b.sortOrder || a.createdAt.localeCompare(b.createdAt))
+    .slice(0, 4);
+
   async function copyVenueAddress() {
     if (!winnerVenue) return;
     const text = [winnerVenue.name, winnerVenue.address].filter(Boolean).join(", ");
@@ -284,7 +302,7 @@ export function DashboardScreen() {
 
   const vendorsToFollowUp = vendors
     .filter((v) => v.status === "Researching" || v.status === "Contacted")
-    .slice(0, 6);
+    .slice(0, 5);
 
   // ---- needs attention: everything currently off-track, each row actionable ----
   const overdueTasks = tasks.filter(
@@ -483,7 +501,7 @@ export function DashboardScreen() {
       })),
   ]
     .sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0))
-    .slice(0, 8);
+    .slice(0, 5);
 
   return (
     <>
@@ -517,7 +535,9 @@ export function DashboardScreen() {
       <div className="dashv2-body">
         <div className="card" data-tour="dash-attention">
           <div className="section-title" style={{ display: "flex", alignItems: "center", gap: 8 }}>
-            <IconBell size={15} />
+            <span className={attentionRows.length > 0 ? "dashv2-bell--active" : undefined}>
+              <IconBell size={15} />
+            </span>
             Needs attention
           </div>
           {attentionRows.length === 0 ? (
@@ -858,9 +878,16 @@ export function DashboardScreen() {
           </div>
 
           <div className="card" data-tour="dash-vendors">
-            <div className="section-title" style={{ display: "flex", alignItems: "center", gap: 8 }}>
-              <img src="/decor/sticker-handshake.webp" alt="" width={18} style={{ objectFit: "contain" }} />
-              Vendors needing follow-up
+            <div className="spread mb-1">
+              <div className="section-title" style={{ marginBottom: 0, display: "flex", alignItems: "center", gap: 8 }}>
+                <img src="/decor/sticker-handshake.webp" alt="" width={18} style={{ objectFit: "contain" }} />
+                Vendors needing follow-up
+              </div>
+              {vendorsToFollowUp.length > 0 && (
+                <button className="dashv2-link" onClick={() => navigate("vendors")}>
+                  View vendors
+                </button>
+              )}
             </div>
             {vendorsToFollowUp.length === 0 ? (
               <div className="muted fs-13">Nothing to follow up on right now.</div>
@@ -881,6 +908,47 @@ export function DashboardScreen() {
               </div>
             )}
           </div>
+        </div>
+
+        <div className="card" data-tour="dash-moodboard">
+          <div className="spread mb-1">
+            <div className="section-title" style={{ marginBottom: 0, display: "flex", alignItems: "center", gap: 8 }}>
+              <IconMoodboard size={15} />
+              Moodboard
+            </div>
+            {moodboardImages.length > 0 && (
+              <button className="dashv2-link" onClick={() => navigate("moodboard")}>
+                View all
+              </button>
+            )}
+          </div>
+          {moodboardPreview.length === 0 ? (
+            <div className="muted fs-13">
+              No inspiration images yet.{" "}
+              <button className="dashv2-link" onClick={() => navigate("moodboard")}>
+                Add some
+              </button>
+            </div>
+          ) : (
+            <div className="dashv2-moodboard-strip">
+              {moodboardPreview.map((img) => (
+                <button
+                  key={img.id}
+                  className="dashv2-moodboard-thumb"
+                  onClick={() => navigate("moodboard")}
+                  aria-label={img.caption || "Moodboard inspiration"}
+                >
+                  {img.imageUrl ? (
+                    <img src={img.imageUrl} alt="" />
+                  ) : (
+                    <span className="dashv2-moodboard-thumb__empty">
+                      <IconMoodboard size={18} />
+                    </span>
+                  )}
+                </button>
+              ))}
+            </div>
+          )}
         </div>
       </div>
     </>

@@ -3,6 +3,7 @@
 // Not a mutation surface; everything here is already entered elsewhere
 // (Wedding profile, Vendors, Wedding Party, Itinerary & Activities, Seating).
 import { useMemo, useState } from "react";
+import { navigate, type Route } from "../../router";
 import { EmptyState } from "../../components/EmptyState";
 import { PageTourButton } from "../../components/PageTourButton";
 import {
@@ -16,6 +17,7 @@ import {
   IconEmergency,
   IconTrash,
   IconPlus,
+  IconExternalLink,
 } from "../../components/icons";
 import { useSettings } from "../../stores/useSettings";
 import { useVendors } from "../../stores/useVendors";

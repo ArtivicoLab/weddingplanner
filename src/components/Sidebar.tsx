@@ -20,7 +20,10 @@ import { useGuests } from "../stores/useGuests";
 import { useRooms } from "../stores/useRooms";
 import { useRegistry } from "../stores/useRegistry";
 import { useTasks } from "../stores/useTasks";
-import { money, moneyCompact, totalVendorPaid, totalContributed } from "../lib/ui";
+import { useMenu } from "../stores/useMenu";
+import { useMoodboard } from "../stores/useMoodboard";
+import { useDecor } from "../stores/useDecor";
+import { money, moneyCompact, totalVendorPaid, totalContributed, totalFinalMenuCost, totalDecorPaid, totalDecorCost } from "../lib/ui";
 import { SidebarCountdown } from "./SidebarCountdown";
 import { BloomingFlower } from "./BloomingFlower";
 import { openCoachTour } from "../stores/useCoachTour";
@@ -58,11 +61,23 @@ export function Sidebar({ active }: { active: Route }) {
   const venueCount = useVenueOptions((s) => s.items.length);
   const vendorItems = useVendors((s) => s.items);
   const vendorCount = vendorItems.length;
+  const moodboardCount = useMoodboard((s) => s.items.length);
   const expenses = useExpenses((s) => s.items);
+  const menuItems = useMenu((s) => s.items);
+  const menuFinalCost = totalFinalMenuCost(menuItems);
+  const decorItems = useDecor((s) => s.items);
+  const decorPaid = totalDecorPaid(decorItems);
+  const decorCost = totalDecorCost(decorItems);
   // Same combined formula as Dashboard/Budget's own totalSpent (see
-  // totalVendorPaid's doc comment) — this badge would silently disagree
-  // with both if it only counted the expense log.
-  const totalSpent = expenses.reduce((a, e) => a + (e.amount || 0), 0) + totalVendorPaid(vendorItems);
+  // totalVendorPaid's, totalFinalMenuCost's, and totalDecorPaid's doc
+  // comments) — this badge would silently disagree with both if it only
+  // counted the expense log.
+  const totalSpent =
+    expenses.reduce((a, e) => a + (e.amount || 0), 0) + totalVendorPaid(vendorItems) + menuFinalCost + decorPaid;
+  // Both occasions combined, not whichever one happens to be toggled on the
+  // Menu screen right now — same reasoning as Seating's own combined badge
+  // below (the sidebar has no view into that screen-local toggle).
+  const menuAllCost = menuItems.reduce((a, i) => a + (i.amount || 0) * (i.qty || 0), 0);
   const contributorItems = useContributors((s) => s.items);
   // Same totalBudget + pledges relationship as Dashboard/Budget's own
   // totalAvailable (see totalContributed's doc comment) — this badge's
@@ -165,13 +180,40 @@ export function Sidebar({ active }: { active: Route }) {
                     {venueCount}
                   </span>
                 )}
+                {route === "moodboard" && moodboardCount > 0 && (
+                  <span
+                    className="sidebar__badge"
+                    data-tour="moodboard-sidebar-badge"
+                    title={`${moodboardCount} inspiration image${moodboardCount === 1 ? "" : "s"}`}
+                  >
+                    {moodboardCount}
+                  </span>
+                )}
                 {route === "budget" && totalBudget > 0 && (
                   <span
                     className="sidebar__badge"
                     data-tour="budget-sidebar-badge"
-                    title={`${money(totalSpent, currency)} spent of ${money(totalAvailable, currency)} available (includes vendor payments and pledged contributions)`}
+                    title={`${money(totalSpent, currency)} spent of ${money(totalAvailable, currency)} available (includes vendor payments, final menu cost, decor payments, and pledged contributions)`}
                   >
                     {moneyCompact(totalSpent, currency)}/{moneyCompact(totalAvailable, currency)}
+                  </span>
+                )}
+                {route === "menu" && menuAllCost > 0 && (
+                  <span
+                    className="sidebar__badge"
+                    data-tour="menu-sidebar-badge"
+                    title={`${money(menuFinalCost, currency)} final menu cost of ${money(menuAllCost, currency)} across every item being considered (both occasions)`}
+                  >
+                    {moneyCompact(menuFinalCost, currency)}/{moneyCompact(menuAllCost, currency)}
+                  </span>
+                )}
+                {route === "decor" && decorCost > 0 && (
+                  <span
+                    className="sidebar__badge"
+                    data-tour="decor-sidebar-badge"
+                    title={`${money(decorPaid, currency)} paid of ${money(decorCost, currency)} total decor cost`}
+                  >
+                    {moneyCompact(decorPaid, currency)}/{moneyCompact(decorCost, currency)}
                   </span>
                 )}
                 {route === "appointments" && appointmentCount > 0 && (

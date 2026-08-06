@@ -155,7 +155,7 @@ export const HEADERS: Record<string, string[]> = {
   [TAB.Moodboard]: ["id", "imageUrl", "caption", "sortOrder", "createdAt", "updatedAt"],
   [TAB.Decor]: [
     "id", "item", "location", "vendor", "costPerUnit", "quantity", "buyOrRent", "status", "photoUrl",
-    "notes", "createdAt", "updatedAt",
+    "notes", "amountPaid", "createdAt", "updatedAt",
   ],
   [TAB.Flowers]: [
     "id", "item", "florist", "costPerUnit", "quantity", "status", "flowersNeeded", "photoUrl", "notes",
@@ -400,14 +400,14 @@ export function rowToMoodboardImage(r: string[]): MoodboardImage {
 export function decorItemToRow(d: DecorItem): string[] {
   return [
     d.id, d.item, d.location, d.vendor, num(d.costPerUnit), num(d.quantity), d.buyOrRent, d.status,
-    d.photoUrl, d.notes, d.createdAt, d.updatedAt,
+    d.photoUrl, d.notes, num(d.amountPaid), d.createdAt, d.updatedAt,
   ];
 }
 export function rowToDecorItem(r: string[]): DecorItem {
   return {
     id: s(r[0]), item: s(r[1]), location: s(r[2]), vendor: s(r[3]), costPerUnit: pn(r[4]), quantity: pn(r[5]),
     buyOrRent: (s(r[6]) || "Buy") as BuyOrRent, status: (s(r[7]) || "ToBeDecided") as DecorStatus,
-    photoUrl: s(r[8]), notes: s(r[9]), createdAt: s(r[10]), updatedAt: s(r[11]),
+    photoUrl: s(r[8]), notes: s(r[9]), amountPaid: pn(r[10]), createdAt: s(r[11]), updatedAt: s(r[12]),
   };
 }
 

@@ -152,6 +152,11 @@ const STEPS: TourStep[] = [
     body: "Anyone still in Researching or Contacted status shows up here so nobody falls through the cracks.",
   },
   {
+    target: "dash-moodboard",
+    title: "Moodboard",
+    body: "The first 4 images from your Moodboard, same order as the Moodboard screen itself. Tap any one, or View all, to open the full board.",
+  },
+  {
     target: "nav-settings",
     title: "Make it yours",
     body: "Helpers, expense and vendor categories, guest tags, meal options, wedding party roles: every picklist used across the app lives in Settings → Lists & Labels, yours to rename, add, or remove.",
@@ -173,8 +178,8 @@ const STEPS: TourStep[] = [
   {
     target: "cal-legend",
     route: "calendar",
-    title: "Dot color means priority",
-    body: "Every dot is colored by its task's priority, listed here.",
+    title: "What each dot means",
+    body: "A task's dot is colored by its priority, listed here. Appointments, extra entries, and accommodation check-ins/check-outs each get their own color too.",
   },
   {
     target: "cal-add",
@@ -357,8 +362,23 @@ const STEPS: TourStep[] = [
   {
     target: "menu-stats",
     route: "menu",
-    title: "Final Menu Cost",
-    body: "A running total of every item marked Final for the active occasion — the ones that made the cut, not just tasted.",
+    title: "All items vs. the final menu",
+    body:
+      "All Items totals everything under consideration for the active occasion; Final Menu Cost is just the" +
+      " ones marked Final, the ones that made the cut, not just tasted. Both occasions' Final Menu Cost combined" +
+      " count toward Total Spent on the Budget page automatically.",
+  },
+  {
+    target: "menu-sidebar-badge",
+    route: "menu",
+    title: "The same numbers, in the nav",
+    body: "On wider screens, this sits right next to Food & Drinks in the sidebar: final menu cost versus the cost of every item being considered, both occasions combined, abbreviated to fit (like \"2.6k\") when the numbers get big.",
+  },
+  {
+    target: "menu-related-expenses",
+    route: "menu",
+    title: "Already on the Budget page",
+    body: "Any Catering expense tagged with this same occasion shows up here as a heads-up, so a cost logged both ways doesn't quietly get double-counted.",
   },
   {
     target: "menu-add",
@@ -426,8 +446,8 @@ const STEPS: TourStep[] = [
     title: "The big picture",
     body:
       "Total budget (tap its icon to jump back to the Wedding page where you set it), what's been pledged" +
-      " by contributors, total spent (vendor payments included, not just what you've logged as expenses)," +
-      " and what's left. Pledges count toward Remaining too." +
+      " by contributors, total spent (vendor payments, final menu cost, and decor payments included, not" +
+      " just what you've logged as expenses), and what's left. Pledges count toward Remaining too." +
       EVERY_PAGE_REMINDER,
   },
   {
@@ -461,6 +481,12 @@ const STEPS: TourStep[] = [
     body: "What each booked vendor is owed versus what they've actually been paid, at a glance.",
   },
   {
+    target: "budget-decor-progress",
+    route: "budget",
+    title: "Payment progress by decor",
+    body: "Same idea, for decor: total cost per item versus what's actually been paid toward it.",
+  },
+  {
     target: "budget-contributors",
     route: "budget",
     title: "Contributors",
@@ -476,7 +502,10 @@ const STEPS: TourStep[] = [
     target: "budget-expense-log",
     route: "budget",
     title: "Expense Log",
-    body: "Every expense you've logged, newest first. Tap any row to edit it.",
+    body:
+      "Every expense you've logged, newest first, plus every final Food & Drinks menu item (tagged in as" +
+      " Catering) and every decor item with money paid toward it (tagged in as Decor). Tap an expense to" +
+      " edit it, or a Food & Drinks / Decor row to jump to that screen.",
   },
   // ---------- Shot List ----------
   {
@@ -667,13 +696,23 @@ const STEPS: TourStep[] = [
     target: "decor-stats",
     route: "decor",
     title: "The big picture",
-    body: "Total cost across every decor item, plus how many are still To Be Decided, Confirmed, or Cancelled." + EVERY_PAGE_REMINDER,
+    body:
+      "Total cost across every decor item, how much of that is actually paid so far, plus how many are still" +
+      " To Be Decided, Confirmed, or Cancelled. Amount paid counts toward Total Spent on the Budget page" +
+      " automatically." +
+      EVERY_PAGE_REMINDER,
+  },
+  {
+    target: "decor-sidebar-badge",
+    route: "decor",
+    title: "The same numbers, in the nav",
+    body: "On wider screens, this sits right next to Decor in the sidebar: amount paid versus total decor cost, abbreviated to fit (like \"2.6k\") when the numbers get big.",
   },
   {
     target: "decor-add",
     route: "decor",
     title: "Add a decor item",
-    body: "Track centerpieces, lighting, linens, and anything else, with cost per unit, quantity, buy or rent, and a vendor if you have one.",
+    body: "Track centerpieces, lighting, linens, and anything else, with cost per unit, quantity, buy or rent, amount paid, and a vendor if you have one.",
   },
   {
     target: "decor-filters",
@@ -749,6 +788,12 @@ const STEPS: TourStep[] = [
     route: "moodboard",
     title: "Your visual board",
     body: "Every image you've added, in one grid. Tap any of them to edit the caption, change the image link, or remove it.",
+  },
+  {
+    target: "moodboard-sidebar-badge",
+    route: "moodboard",
+    title: "The same count, in the nav",
+    body: "On wider screens, this sits right next to Moodboard in the sidebar: how many inspiration images you've saved.",
   },
   // ---------- music ----------
   {

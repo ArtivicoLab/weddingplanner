@@ -5,13 +5,17 @@ import { useMemo, useState } from "react";
 import { EmptyState } from "../../components/EmptyState";
 import { PageTourButton } from "../../components/PageTourButton";
 import { Segmented } from "../../components/Segmented";
-import { IconPlus, IconStar } from "../../components/icons";
+import { IconPlus, IconStar, IconEdit, IconTrash } from "../../components/icons";
 import { useMenu } from "../../stores/useMenu";
+import { useExpenses } from "../../stores/useExpenses";
 import { useSettings } from "../../stores/useSettings";
+import { confirmDialog } from "../../stores/useConfirm";
+import { useToast } from "../../stores/useToast";
 import { onActivateKey } from "../../lib/a11y";
 import { money } from "../../lib/ui";
 import { MENU_COURSES, type MenuCourse, type MenuItem } from "../../lib/types";
 import { MenuSheet } from "./MenuSheet";
+import { navigate } from "../../router";
 
 type MenuOccasion = "Reception" | "Rehearsal";
 
@@ -23,8 +27,10 @@ const COURSE_LABEL: Record<MenuCourse, string> = {
 };
 
 export function MenuScreen() {
-  const { items: allItems } = useMenu();
+  const { items: allItems, remove } = useMenu();
+  const { items: allExpenses } = useExpenses();
   const { currency } = useSettings();
+  const { show } = useToast();
 
   const [occasion, setOccasion] = useState<MenuOccasion>("Reception");
   const [sheetOpen, setSheetOpen] = useState(false);
@@ -36,6 +42,21 @@ export function MenuScreen() {
     () => items.filter((i) => i.final).reduce((a, i) => a + (i.amount || 0) * (i.qty || 0), 0),
     [items]
   );
+  // Every item under consideration for this occasion, final or not — the
+  // ceiling if everything currently being tasted/priced got picked. Pairs
+  // with finalCost the same way Registry's "Total value"/"Purchased" tiles
+  // do: what's locked in vs. what's still on the table.
+  const allCost = useMemo(() => items.reduce((a, i) => a + (i.amount || 0) * (i.qty || 0), 0), [items]);
+
+  // A Catering expense tagged with this same occasion is almost certainly
+  // the same food/drinks cost as what's being built out here — surfaced so
+  // it isn't invisible on this screen and doesn't quietly get counted twice
+  // (once as this expense, once as Final Menu Cost) toward Total Spent.
+  const relatedExpenses = useMemo(
+    () => allExpenses.filter((e) => e.category === "Catering" && e.occasion === occasion),
+    [allExpenses, occasion]
+  );
+  const relatedExpensesTotal = useMemo(() => relatedExpenses.reduce((a, e) => a + (e.amount || 0), 0), [relatedExpenses]);
 
   const grouped = useMemo(() => {
     const m = new Map<MenuCourse, MenuItem[]>();
@@ -53,6 +74,18 @@ export function MenuScreen() {
   function openEdit(id: string) {
     setEditId(id);
     setSheetOpen(true);
+  }
+
+  async function handleRemove(item: MenuItem) {
+    const ok = await confirmDialog({
+      title: `Remove ${item.item || "this item"}?`,
+      message: "This can't be undone.",
+      confirmLabel: "Remove",
+      danger: true,
+    });
+    if (!ok) return;
+    remove(item.id);
+    show({ message: "Menu item removed" });
   }
 
   return (
@@ -77,12 +110,41 @@ export function MenuScreen() {
         />
       </div>
 
-      <div className="stat-row" style={{ marginBottom: "var(--sp-4)" }} data-tour="menu-stats">
+      <div className="stat-row" style={{ marginBottom: 8 }} data-tour="menu-stats">
+        <div className="card stat">
+          <div className="k">All Items</div>
+          <div className="v">{money(allCost, currency)}</div>
+        </div>
         <div className="card stat">
           <div className="k">Final Menu Cost</div>
           <div className="v">{money(finalCost, currency)}</div>
         </div>
       </div>
+      <p className="muted fs-13" style={{ marginTop: 0, marginBottom: "var(--sp-4)" }}>
+        Final menu cost (both occasions combined) counts toward Total Spent on the Budget page automatically.
+        No need to log it as a separate expense too. Items not marked final don't count yet.
+      </p>
+
+      {relatedExpenses.length > 0 && (
+        <div className="card" data-tour="menu-related-expenses" style={{ marginBottom: "var(--sp-4)" }}>
+          <div className="fs-13" style={{ fontWeight: 700, marginBottom: 4 }}>Already logged as an expense</div>
+          <p className="muted fs-13" style={{ marginTop: 0, marginBottom: 10 }}>
+            {relatedExpenses.length} Catering expense{relatedExpenses.length === 1 ? "" : "s"} tagged {occasion} on the
+            Budget page, totaling {money(relatedExpensesTotal, currency)}. That counts toward Total Spent separately
+            from Final Menu Cost above, so make sure it isn't the same food and drinks cost logged twice.
+          </p>
+          <div className="expense-list">
+            {relatedExpenses.map((e) => (
+              <button key={e.id} className="list__row" onClick={() => navigate("budget")}>
+                <span className="list__body">
+                  <span className="list__title">{e.details || "Catering expense"}</span>
+                </span>
+                <span className="fs-13" style={{ fontWeight: 800 }}>{money(e.amount, currency)}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
 
       <div style={{ marginBottom: "var(--sp-4)" }}>
         <button className="btn btn--primary btn--auto" onClick={openAdd} data-tour="menu-add">
@@ -137,6 +199,26 @@ export function MenuScreen() {
                       </span>
                     </span>
                     {i.amount > 0 && <span style={{ fontWeight: 700, flex: "none" }}>{money(i.amount * i.qty, currency)}</span>}
+                    <button
+                      className="icon-btn"
+                      aria-label={`Edit ${i.item || "this item"}`}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        openEdit(i.id);
+                      }}
+                    >
+                      <IconEdit size={15} />
+                    </button>
+                    <button
+                      className="icon-btn"
+                      aria-label={`Remove ${i.item || "this item"}`}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        void handleRemove(i);
+                      }}
+                    >
+                      <IconTrash size={15} />
+                    </button>
                   </div>
                 ))}
               </div>

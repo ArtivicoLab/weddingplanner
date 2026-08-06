@@ -1,6 +1,6 @@
 // Small UI helpers shared across screens.
 
-import type { Priority, RsvpStatus, TaskStatus, VendorStatus, Vendor, VenueOption, Contributor } from "./types";
+import type { Priority, RsvpStatus, TaskStatus, VendorStatus, Vendor, VenueOption, Contributor, MenuItem, DecorItem } from "./types";
 
 // Fixed colors for the default expense categories (Venue, Catering, ...);
 // anything the user adds to Settings.expenseCategories falls back to a hash-
@@ -198,6 +198,39 @@ export function findVendorByName(vendors: Vendor[], name: string): Vendor | unde
   const key = name.trim().toLowerCase();
   if (!key) return undefined;
   return vendors.find((v) => v.name.trim().toLowerCase() === key);
+}
+
+export function decorItemCost(d: Pick<DecorItem, "costPerUnit" | "quantity">): number {
+  return (d.costPerUnit || 0) * (d.quantity || 0);
+}
+
+// Money actually paid toward decor items, any status — same "real money out
+// the door regardless of status" reasoning as totalVendorPaid: a deposit
+// on a "To Be Decided" item is still money spent. Shared by the Sidebar
+// badge, Dashboard's totalSpent, and the Budget/Decor screens' own totals.
+export function totalDecorPaid(items: Pick<DecorItem, "amountPaid">[]): number {
+  return items.reduce((a, d) => a + (d.amountPaid || 0), 0);
+}
+
+export function totalDecorCost(items: Pick<DecorItem, "costPerUnit" | "quantity">[]): number {
+  return items.reduce((a, d) => a + decorItemCost(d), 0);
+}
+
+// Same "Paid in full" threshold as vendorPaidInFull, applied to a decor
+// item's costPerUnit * quantity instead of Vendor.cost.
+export function decorPaidInFull(d: Pick<DecorItem, "costPerUnit" | "quantity" | "amountPaid">): boolean {
+  const cost = decorItemCost(d);
+  return d.amountPaid >= cost && d.amountPaid > 0;
+}
+
+// Same scope as the Menu screen's own "Final Menu Cost" stat: only items
+// marked `final` count as real, committed spend — everything else is still a
+// tasting candidate that hasn't been decided on, same relationship a
+// VenueOption has to a booked Vendor. Shared so Food & Drinks cost counts
+// toward Total Spent on Sidebar/Dashboard/Budget instead of sitting isolated
+// on its own screen the way Vendor.totalPaid used to.
+export function totalFinalMenuCost(items: Pick<MenuItem, "amount" | "qty" | "final">[]): number {
+  return items.filter((i) => i.final).reduce((a, i) => a + (i.amount || 0) * (i.qty || 0), 0);
 }
 
 // Contributors' pledged total — counted as an addition to Settings.totalBudget

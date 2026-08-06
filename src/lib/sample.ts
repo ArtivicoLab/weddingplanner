@@ -659,13 +659,13 @@ export function buildSample(): Seed {
   ];
 
   // ---------------- Decor ----------------
-  function decorItem(item: string, location: string, vendor: string, costPerUnit: number, quantity: number, buyOrRent: DecorItem["buyOrRent"], status: DecorItem["status"]): DecorItem {
-    return { id: newId(), item, location, vendor, costPerUnit, quantity, buyOrRent, status, photoUrl: "", notes: "", createdAt: ts, updatedAt: ts };
+  function decorItem(item: string, location: string, vendor: string, costPerUnit: number, quantity: number, buyOrRent: DecorItem["buyOrRent"], status: DecorItem["status"], amountPaid: number): DecorItem {
+    return { id: newId(), item, location, vendor, costPerUnit, quantity, buyOrRent, status, photoUrl: "", notes: "", amountPaid, createdAt: ts, updatedAt: ts };
   }
   const decorItems: DecorItem[] = [
-    decorItem("Hanging lanterns", "Ceremony Venue", "Luminous Events", 40, 8, "Rent", "Confirmed"),
-    decorItem("Table runners", "Reception Venue", "Luminous Events", 12, 15, "Buy", "Confirmed"),
-    decorItem("Cake stand", "Reception Venue", "", 60, 1, "Rent", "ToBeDecided"),
+    decorItem("Hanging lanterns", "Ceremony Venue", "Luminous Events", 40, 8, "Rent", "Confirmed", 320),
+    decorItem("Table runners", "Reception Venue", "Luminous Events", 12, 15, "Buy", "Confirmed", 90),
+    decorItem("Cake stand", "Reception Venue", "", 60, 1, "Rent", "ToBeDecided", 0),
   ];
 
   // ---------------- Flowers ----------------

@@ -405,6 +405,9 @@ export interface DecorItem {
   status: DecorStatus;
   photoUrl: string;
   notes: string;
+  amountPaid: number; // toward costPerUnit * quantity — same "real money out
+  // the door regardless of status" treatment as Vendor.totalPaid, see
+  // totalDecorPaid's doc comment (lib/ui.ts)
   createdAt: string;
   updatedAt: string;
 }
