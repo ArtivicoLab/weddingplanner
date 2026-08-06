@@ -1,17 +1,28 @@
 // Coach-mark tour. Each screen has its own short coach, scoped to only what's
 // actually rendered there right now — no cross-screen auto-navigation. A step
 // spotlights a real, existing element via a `data-tour="<key>"` attribute (see
-// Sidebar/TabBar/Header and the various screens). Steps whose target isn't
-// currently in the DOM (e.g. a chart that only shows once there's data) are
-// filtered out before the tour ever opens, so a page with nothing relevant to
-// show just doesn't open one — this is what lets a real, empty account (no
-// events yet) use the tour safely with no sample-data juggling: demo mode
-// already shows sample events for a brand-new visitor, and an activated real
-// user with genuinely no data just sees fewer steps.
+// Sidebar/TabBar/Header and the various screens).
+// The tour needs something to point at, and a real buyer's account starts
+// EMPTY. Ported from TrackerA (Life Planner): if the user isn't already in
+// demo mode, opening the tour snapshots their real (possibly empty) data,
+// swaps the sample in for the duration, and restores the snapshot on close —
+// same "memory-only" rule the rest of demo mode already follows, nothing is
+// ever written to IndexedDB or pushed to a connected Sheet (suspendSync()
+// during the swap belt-and-braces guards the latter). A "Sample data / My
+// data" toggle on the card lets the user flip between the two at any point
+// mid-tour; for someone who opened the tour already IN demo mode, that same
+// toggle drives the real, persistent demo flag instead of a temporary swap.
 // "Seen forever" (for the one automatic first-run showing, on the Dashboard)
 // persists in plain localStorage — a UI preference, not user data.
 import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent as RPointerEvent, type CSSProperties } from "react";
 import { useRoute, type Route } from "../router";
+import { Segmented } from "./Segmented";
+import { IconGrip } from "./icons";
+import { isDemo } from "../lib/demo";
+import { loadSampleIntoStores, restoreCollections, setDemoMode, snapshotCollections } from "../stores/bootstrap";
+import { suspendSync, resumeSync } from "../lib/sync";
+import { useSettings } from "../stores/useSettings";
+import { buildDemoSettings, type Seed } from "../lib/sample";
 
 const TOUR_SEEN_KEY = "ep.tourSeen";
 
@@ -28,6 +39,14 @@ interface TourStep {
   route?: Route; // screen this target lives on — omit for "dashboard"
   title: string;
   body: string;
+  // Another data-tour key to click first, IF target isn't already on screen
+  // — e.g. a tab/segment button that gates target's visibility, so one tour
+  // can flow through every sub-view of a page instead of splitting into a
+  // different tour per tab depending on which one happened to be active
+  // when it opened (confirmed live: Wedding Party's own two tabs did
+  // exactly that before this existed). Left unset for anything not gated
+  // behind a sub-view.
+  beforeTarget?: string;
 }
 
 const STEPS: TourStep[] = [
@@ -113,7 +132,9 @@ const STEPS: TourStep[] = [
   {
     target: "dash-budget-health",
     title: "Budget health",
-    body: "One bar for the whole money picture: what's spent, what booked vendors are still owed, and what's unallocated — plus what contributors have pledged.",
+    body:
+      "One bar for the whole money picture: what's spent, what booked vendors are still owed, and what's" +
+      " unallocated. Pledged contributions count as money you can spend too, so they widen the unallocated share.",
   },
   {
     target: "dash-guest-progress",
@@ -169,6 +190,12 @@ const STEPS: TourStep[] = [
     body: "How many vendors are booked or confirmed out of your total, and how much you've committed to spend." + EVERY_PAGE_REMINDER,
   },
   {
+    target: "vendors-add",
+    route: "vendors",
+    title: "Add a vendor",
+    body: "Track anyone you're considering or have booked — contact info, package notes, cost, what's been paid, and a rating.",
+  },
+  {
     target: "vendors-filters",
     route: "vendors",
     title: "Slice by category or status",
@@ -198,7 +225,13 @@ const STEPS: TourStep[] = [
     target: "guests-stats",
     route: "guests",
     title: "The big picture",
-    body: "Total guests, RSVP Yes, RSVP Pending, and how many still need a seat for whichever occasion is toggled on." + EVERY_PAGE_REMINDER,
+    body: "Total guests, RSVP Yes, RSVP Pending, how many still need a seat, and how many seats are still open across every table, for whichever occasion is toggled on." + EVERY_PAGE_REMINDER,
+  },
+  {
+    target: "guests-sidebar-badge",
+    route: "guests",
+    title: "The same numbers, in the nav",
+    body: "On wider screens, this same coming/total (pending) count sits right next to Guests in the sidebar, so you can check where RSVPs stand without opening this page.",
   },
   {
     target: "guests-occasion",
@@ -213,12 +246,28 @@ const STEPS: TourStep[] = [
     body: "Track RSVP, meal preference, guest tag, and which occasions they're invited to.",
   },
   {
+    target: "guests-table-filters",
+    route: "guests",
+    title: "Spot open seats fast",
+    body:
+      "Tables with an open seat are outlined in green, with the exact seat numbers shown right on the" +
+      " header — no need to open the table to check. Filter to show only tables with room or only full" +
+      " ones, filter by a guest tag to find the table already mostly seated with, say, Bride Family or" +
+      " Couple Friend, or filter to just the tables with children already seated at them.",
+  },
+  {
     target: "guests-list",
     route: "guests",
     title: "Grouped by table",
     body:
-      "Guests are grouped by table for the active occasion — anyone not yet placed lands in its own" +
-      " \"Needs a seat\" group with a quick Assign seat button. Tap a guest to edit them.",
+      "Guests are grouped by table for the active occasion, each one tagged with a colored chip for" +
+      " whoever's mostly sitting there — sometimes two or three tied chips — so you know at a glance" +
+      " where a new guest would fit." +
+      " Anyone invited but not yet placed splits into groups by RSVP instead of one undifferentiated" +
+      " pile: Needs a seat (attending, with a quick Assign seat button) and Awaiting RSVP sit above" +
+      " the tables; Not attending sits below all of them, last, since it needs no seating action at" +
+      " all. Tap a guest to edit them, or tap the swap icon next to a seated guest to trade seats" +
+      " with anyone else already seated, at this table or any other, right from this list.",
   },
   // ---------- Seating ----------
   {
@@ -226,6 +275,12 @@ const STEPS: TourStep[] = [
     route: "seating",
     title: "Reception or Rehearsal",
     body: "Two independent floor plans, one toggle apart. Everything below applies to whichever one is selected." + EVERY_PAGE_REMINDER,
+  },
+  {
+    target: "seating-sidebar-badge",
+    route: "seating",
+    title: "The same numbers, in the nav",
+    body: "On wider screens, this sits right next to Seating in the sidebar: how many tables you've set up and how many seats they add up to, combined across Reception and Rehearsal, so you can check your floor plan's size without opening this page.",
   },
   {
     target: "seating-layout",
@@ -243,20 +298,42 @@ const STEPS: TourStep[] = [
     target: "seating-guests",
     route: "seating",
     title: "Guest Key",
-    body: "Every guest's number is listed here with their name and where they're seated for this occasion. Anyone not yet placed shows a Seat button to place them from this list instead of hunting for an empty seat.",
+    body: "Every guest's number is listed here with their name and where they're seated for this occasion. Anyone attending but not yet placed shows a Seat button to place them from this list instead of hunting for an empty seat.",
   },
   // ---------- Wedding Party ----------
+  {
+    target: "party-tabs",
+    route: "weddingparty",
+    title: "Two tabs here",
+    body: "Wedding Party for everyone standing up with you, and Aisle Order for who walks down the aisle together and in what order — both live on this same page." + EVERY_PAGE_REMINDER,
+  },
   {
     target: "party-list",
     route: "weddingparty",
     title: "Grouped by side",
-    body: "Bridesmaids, groomsmen, and everyone else standing up with you, grouped by Bride or Groom." + EVERY_PAGE_REMINDER,
+    body: "Bridesmaids, groomsmen, and everyone else standing up with you, grouped by Bride or Groom.",
+    beforeTarget: "party-tab-party",
   },
   {
     target: "party-add",
     route: "weddingparty",
     title: "Add a member",
-    body: "Role, contact info, duties, and a gift idea — everything about a wedding party member starts here.",
+    body: "Role, contact info, duties, and a quick gift idea note — everything about a wedding party member starts here. That gift idea field is just a one-line note, though: for an actual gift to track with a cost and status, and someone can have more than one, head to Wedding Party Gifts instead.",
+    beforeTarget: "party-tab-party",
+  },
+  {
+    target: "aisle-add",
+    route: "weddingparty",
+    title: "Add a position",
+    body: "Pick two roles who walk together, like a groomsman and a bridesmaid, or leave the second slot blank for someone walking solo, like the officiant. Pick names from your guest list, or type in anyone not on it yet.",
+    beforeTarget: "party-tab-aisle",
+  },
+  {
+    target: "aisle-list",
+    route: "weddingparty",
+    title: "Reorder with the arrows",
+    body: "Use the up and down arrows to move a position earlier or later in the processional — the numbered pill on the left updates to match.",
+    beforeTarget: "party-tab-aisle",
   },
   // ---------- Menu (Food & Drinks) ----------
   {
@@ -295,6 +372,12 @@ const STEPS: TourStep[] = [
       EVERY_PAGE_REMINDER,
   },
   {
+    target: "tasks-sidebar-badge",
+    route: "tasks",
+    title: "The same numbers, in the nav",
+    body: "On wider screens, this sits right next to Checklist in the sidebar: how many tasks are marked Complete out of your total, so you can check progress without opening this page.",
+  },
+  {
     target: "tasks-list",
     route: "tasks",
     title: "Read a task at a glance",
@@ -329,7 +412,23 @@ const STEPS: TourStep[] = [
     target: "budget-stats",
     route: "budget",
     title: "The big picture",
-    body: "Total budget, total spent, and what's left." + EVERY_PAGE_REMINDER,
+    body:
+      "Total budget (tap its icon to jump back to the Wedding page where you set it), what's been pledged" +
+      " by contributors, total spent (vendor payments included, not just what you've logged as expenses)," +
+      " and what's left. Pledges count toward Remaining too." +
+      EVERY_PAGE_REMINDER,
+  },
+  {
+    target: "budget-add",
+    route: "budget",
+    title: "Log an expense",
+    body: "Right at the top so it's easy to find. Optionally tag an expense with a category and an occasion, and the totals above update instantly.",
+  },
+  {
+    target: "budget-sidebar-badge",
+    route: "budget",
+    title: "The same numbers, in the nav",
+    body: "On wider screens, this sits right next to Budget in the sidebar: total spent versus what's available (your budget plus any pledged contributions), abbreviated to fit (like \"2.6k\") when the numbers get big.",
   },
   {
     target: "budget-category",
@@ -344,10 +443,28 @@ const STEPS: TourStep[] = [
     body: "See how spending breaks down across the engagement, rehearsal, reception, and everything else.",
   },
   {
-    target: "budget-add",
+    target: "budget-vendor-progress",
     route: "budget",
-    title: "Log an expense",
-    body: "Optionally tag an expense with a category and an occasion, and the totals above update instantly.",
+    title: "Payment progress by vendor",
+    body: "What each booked vendor is owed versus what they've actually been paid, at a glance.",
+  },
+  {
+    target: "budget-contributors",
+    route: "budget",
+    title: "Contributors",
+    body: "Track who's putting money toward the wedding — you two, parents, anyone else. Whatever's pledged here already counts toward the Contributed and Remaining figures up top.",
+  },
+  {
+    target: "budget-filters",
+    route: "budget",
+    title: "Slice by category or occasion",
+    body: "Narrow the Expense Log below down to exactly what you're looking for.",
+  },
+  {
+    target: "budget-expense-log",
+    route: "budget",
+    title: "Expense Log",
+    body: "Every expense you've logged, newest first. Tap any row to edit it.",
   },
   // ---------- Shot List ----------
   {
@@ -541,6 +658,12 @@ const STEPS: TourStep[] = [
     body: "Track centerpieces, lighting, linens, and anything else, with cost per unit, quantity, buy or rent, and a vendor if you have one.",
   },
   {
+    target: "decor-filters",
+    route: "decor",
+    title: "Slice by status",
+    body: "Narrow the list down to To Be Decided, Confirmed, or Cancelled.",
+  },
+  {
     target: "decor-list",
     route: "decor",
     title: "Grouped by location",
@@ -560,17 +683,23 @@ const STEPS: TourStep[] = [
     body: "Track a bouquet, centerpiece, or any other arrangement: quantity, cost per unit, florist, status, and what flowers are needed.",
   },
   {
+    target: "flowers-filters",
+    route: "flowers",
+    title: "Slice by status",
+    body: "Narrow the list down to To Be Decided, Confirmed, or Cancelled.",
+  },
+  {
     target: "flowers-list",
     route: "flowers",
-    title: "Filter and edit",
-    body: "Use the Status chips above to narrow the list down. Tap any arrangement to see its details or edit it.",
+    title: "Tap to edit",
+    body: "Every arrangement you're tracking. Tap any of them to see its details or edit it.",
   },
   // ---------- itinerary ----------
   {
     target: "schedule-kind",
     route: "itinerary",
     title: "Itinerary or Activities",
-    body: "Switch between the day-of run-of-show and guest entertainment. They're tracked as two separate lists, one toggle apart." + EVERY_PAGE_REMINDER,
+    body: "Switch between the day-of run-of-show and guest entertainment. They're tracked as two separate lists, one toggle apart — everything else in this tour applies to both, whichever one happens to be showing." + EVERY_PAGE_REMINDER,
   },
   {
     target: "schedule-filters",
@@ -627,7 +756,7 @@ const STEPS: TourStep[] = [
     target: "partygifts-add",
     route: "partygifts",
     title: "Add a gift",
-    body: "Gifts are tied to a wedding party member, so add your bridesmaids and groomsmen first. Then track an item, cost, status, and notes for each gift here.",
+    body: "Every gift here picks a real wedding party member from the Wedding Party screen, so add your bridesmaids and groomsmen there first. Then track an item, cost, status, and notes for each gift here — the same person can have more than one.",
   },
   {
     target: "partygifts-list",
@@ -647,6 +776,12 @@ const STEPS: TourStep[] = [
     route: "registry",
     title: "Add a wish list item",
     body: "Track the store, price, and status of anything you'd love to receive.",
+  },
+  {
+    target: "registry-filters",
+    route: "registry",
+    title: "Slice by status",
+    body: "Narrow the list down to Wanted, Reserved, or Purchased.",
   },
   {
     target: "registry-list",
@@ -711,6 +846,12 @@ const STEPS: TourStep[] = [
     route: "vendorquestions",
     title: "Ask a vendor something",
     body: "Log any question you want to ask a vendor, then come back and fill in their answer once you hear back." + EVERY_PAGE_REMINDER,
+  },
+  {
+    target: "vendorquestions-filters",
+    route: "vendorquestions",
+    title: "Slice by status",
+    body: "Narrow the list down to just what's still Open or already Answered.",
   },
   {
     target: "vendorquestions-list",
@@ -865,14 +1006,20 @@ const STEPS: TourStep[] = [
   },
 ];
 
-// Whether a route has ANY authored tour content at all, regardless of what's
-// currently in the DOM — used to hide PageTourButton on a screen with zero
-// STEPS entries instead of letting it open a tour that immediately closes
-// itself with nothing shown (a real, confirmed silent no-op bug: several
-// Phase 2-7 screens render the button but were never given STEPS entries,
-// see TODO.md). Screens that DO have steps still rely on targetExists() at
-// tour-open time for the usual "this particular element isn't rendered right
-// now" case — this check only catches the zero-content case.
+// Whether a route has any authored tour content at all — used to hide
+// PageTourButton (and Sidebar's Coach Tour row) on the couple of routes
+// ("more", "privacy") that never got any STEPS entries, instead of leaving a
+// live control that opens a tour which immediately self-closes with nothing
+// shown. Deliberately NOT DOM-aware, unlike targetExists() below: a route's
+// steps might currently be un-renderable (an EmptyState-only screen with no
+// data yet), but the tour opening now always loads the sample data first for
+// a real user with nothing of their own (see CoachTour below), so every
+// authored step will have something to point at by the time it matters. A
+// version of this that DID read the DOM used to run straight from a render
+// body, which races the commit that puts a freshly-navigated screen's
+// targets on the page — reported live as "works on mobile, not desktop" and
+// then a flicker once partially fixed. Being a plain STEPS lookup instead
+// removes that race entirely rather than papering over its timing.
 export function routeHasTourSteps(route: Route): boolean {
   return STEPS.some((s) => (s.route ?? "dashboard") === route);
 }
@@ -901,14 +1048,78 @@ function targetExists(key: string): boolean {
 
 const CARD_GAP = 16;
 
+interface WeddingProfileSnapshot {
+  partner1Name: string;
+  partner2Name: string;
+  weddingDate: string;
+  weddingTime: string;
+  proposalDate: string;
+  venueName: string;
+  venueAddress: string;
+  totalBudget: number;
+}
+
 export function CoachTour({ onDone }: { onDone: () => void }) {
   const currentRoute = useRoute();
   const [openedRoute] = useState(currentRoute);
-  const [pageSteps] = useState<TourStep[]>(() => STEPS.filter((s) => (s.route ?? "dashboard") === openedRoute && targetExists(s.target)));
+  const [pageSteps, setPageSteps] = useState<TourStep[] | null>(null);
   const [step, setStep] = useState(0);
   const [rect, setRect] = useState<DOMRect | null>(null);
   const [cardTop, setCardTop] = useState<number | null>(null);
   const cardRef = useRef<HTMLDivElement>(null);
+  // The tour needs something to point at. A real buyer's account is EMPTY, so
+  // if the user isn't already in demo we load the sample data into the stores
+  // for the duration of the tour (so every step has a filled card to spotlight)
+  // and restore their real, empty data on close.
+  const wasDemo = useRef(isDemo());
+  const [sampleOn, setSampleOn] = useState(true); // the tour starts populated
+  const [dataTick, setDataTick] = useState(0); // bump to re-measure after a toggle
+
+  // A synchronous snapshot of the real user's data, taken before we swap in
+  // the sample, so restoring is instant (no async IndexedDB read that could
+  // race a StrictMode re-mount and clobber the freshly-loaded sample).
+  const realSnap = useRef<{ collections: Seed; settings: WeddingProfileSnapshot } | null>(null);
+
+  function captureReal() {
+    const s = useSettings.getState();
+    realSnap.current = {
+      collections: snapshotCollections(),
+      settings: {
+        partner1Name: s.partner1Name,
+        partner2Name: s.partner2Name,
+        weddingDate: s.weddingDate,
+        weddingTime: s.weddingTime,
+        proposalDate: s.proposalDate,
+        venueName: s.venueName,
+        venueAddress: s.venueAddress,
+        totalBudget: s.totalBudget,
+      },
+    };
+  }
+  function restoreReal() {
+    const snap = realSnap.current;
+    if (!snap) return;
+    restoreCollections(snap.collections);
+    useSettings.setState(snap.settings);
+  }
+
+  // The on-card toggle: flip between the sample data (so the tour has content)
+  // and the user's own data. For someone already in demo it drives the real,
+  // persistent demo flag (so they can turn demo off right here); for a real
+  // user it's a temporary preview reverted when the tour closes.
+  function toggleSample(on: boolean) {
+    setSampleOn(on);
+    if (wasDemo.current) {
+      void setDemoMode(on);
+    } else if (on) {
+      loadSampleIntoStores();
+      suspendSync();
+    } else {
+      restoreReal();
+      resumeSync();
+    }
+    requestAnimationFrame(() => setDataTick((t) => t + 1));
+  }
 
   // The tour is scoped to whichever screen it was opened on. If the user
   // navigates elsewhere while it's up, just close it rather than following
@@ -918,17 +1129,60 @@ export function CoachTour({ onDone }: { onDone: () => void }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [currentRoute]);
 
-  useEffect(() => {
-    if (pageSteps.length === 0) onDone();
+  // Build this page's step list once: only what's actually on screen right
+  // now. If the user isn't already in demo, snapshot their (empty) data and
+  // load the sample first so every step has a filled card to point at, then
+  // poll a few frames for the freshly-rendered targets before deciding which
+  // steps survive (loading the sample is a state update away from the DOM
+  // actually reflecting it, not instant).
+  useLayoutEffect(() => {
+    const filled = !wasDemo.current;
+    if (filled) { captureReal(); loadSampleIntoStores(); suspendSync(); }
+
+    const relevant = STEPS.filter((s) => (s.route ?? "dashboard") === openedRoute);
+    let rafId = 0, cancelled = false, frames = 0;
+    // A step survives if its own target is already on screen, OR it names
+    // a beforeTarget (e.g. a tab button) that IS on screen and can reveal
+    // it with a click once the tour actually gets there — otherwise a step
+    // behind a currently-inactive tab would get filtered out right here,
+    // before beforeTarget ever gets a chance to click anything.
+    const measure = () =>
+      relevant.filter((s) => targetExists(s.target) || (s.beforeTarget ? targetExists(s.beforeTarget) : false));
+    if (filled) {
+      const poll = () => {
+        if (cancelled) return;
+        const found = measure();
+        if (found.length > 0 || frames >= 12) { setPageSteps(found); return; }
+        frames++;
+        rafId = requestAnimationFrame(poll);
+      };
+      rafId = requestAnimationFrame(poll);
+    } else {
+      setPageSteps(measure());
+    }
+    return () => {
+      cancelled = true;
+      if (rafId) cancelAnimationFrame(rafId);
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // Restore the real user's (empty) data when the tour closes. Demo-origin
+  // users keep whatever the toggle last set, so only revert for someone who
+  // started outside demo.
+  useEffect(() => () => { if (!wasDemo.current) { restoreReal(); resumeSync(); } }, []);
+
+  useEffect(() => {
+    if (pageSteps && pageSteps.length === 0) onDone();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pageSteps]);
 
   // Drag-to-move: once the user drags the card by its grip, it stays where
   // they put it (dragPos wins over the auto above/below-the-spotlight placement).
   const [dragPos, setDragPos] = useState<{ x: number; y: number } | null>(null);
   const draggingRef = useRef(false);
   const dragOffset = useRef({ dx: 0, dy: 0 });
-  function onGripDown(e: RPointerEvent<HTMLDivElement>) {
+  function onGripDown(e: RPointerEvent<HTMLButtonElement>) {
     const card = cardRef.current;
     if (!card) return;
     const r = card.getBoundingClientRect();
@@ -936,7 +1190,7 @@ export function CoachTour({ onDone }: { onDone: () => void }) {
     draggingRef.current = true;
     e.currentTarget.setPointerCapture(e.pointerId);
   }
-  function onGripMove(e: RPointerEvent<HTMLDivElement>) {
+  function onGripMove(e: RPointerEvent<HTMLButtonElement>) {
     if (!draggingRef.current) return;
     const card = cardRef.current;
     if (!card) return;
@@ -944,38 +1198,65 @@ export function CoachTour({ onDone }: { onDone: () => void }) {
     const y = Math.max(6, Math.min(e.clientY - dragOffset.current.dy, window.innerHeight - card.offsetHeight - 6));
     setDragPos({ x, y });
   }
-  function onGripUp(e: RPointerEvent<HTMLDivElement>) {
+  function onGripUp(e: RPointerEvent<HTMLButtonElement>) {
     draggingRef.current = false;
     e.currentTarget.releasePointerCapture?.(e.pointerId);
   }
 
   useLayoutEffect(() => {
-    if (pageSteps.length === 0) return;
+    if (!pageSteps || pageSteps.length === 0) return;
 
-    function findTarget() {
-      const key = pageSteps[step].target;
+    function findByKey(key: string) {
       const candidates = Array.from(document.querySelectorAll<HTMLElement>(`[data-tour="${key}"]`));
       // Mobile and desktop chrome both carry the attribute; only one is
       // actually on screen at a given width — pick whichever has real size.
       return candidates.find((el) => el.getClientRects().length > 0);
     }
+    function findTarget() {
+      return findByKey(pageSteps![step].target);
+    }
     function place() {
       const visible = findTarget();
       setRect(visible ? visible.getBoundingClientRect() : null);
     }
-    const target = findTarget();
-    if (target) {
-      const tall = target.getBoundingClientRect().height > window.innerHeight * 0.55;
-      target.scrollIntoView({ block: tall ? "start" : "center", behavior: "auto" });
+    function scrollAndPlace() {
+      const target = findTarget();
+      if (target) {
+        const tall = target.getBoundingClientRect().height > window.innerHeight * 0.55;
+        target.scrollIntoView({ block: tall ? "start" : "center", behavior: "auto" });
+      }
+      place();
     }
-    place();
+
+    let cancelled = false;
+    const beforeKey = pageSteps[step].beforeTarget;
+    // If this step lives behind a tab (or similar) that isn't showing yet,
+    // click that revealer first — same as a real user would — then defer
+    // measuring by two frames so React's resulting state update has
+    // actually committed and painted before scrollIntoView/getBoundingClientRect
+    // run. A single rAF sometimes still lands before that commit; two is the
+    // standard, reliable margin for "wait for a just-triggered re-render."
+    if (beforeKey && !findTarget()) {
+      const revealer = findByKey(beforeKey);
+      if (revealer) revealer.click();
+      requestAnimationFrame(() => {
+        if (cancelled) return;
+        requestAnimationFrame(() => {
+          if (!cancelled) scrollAndPlace();
+        });
+      });
+    } else {
+      scrollAndPlace();
+    }
+
     window.addEventListener("resize", place);
     window.addEventListener("scroll", place, true);
     return () => {
+      cancelled = true;
       window.removeEventListener("resize", place);
       window.removeEventListener("scroll", place, true);
     };
-  }, [step, pageSteps]);
+  }, [step, pageSteps, dataTick]);
 
   // Anchor the card above or below the spotlighted element (whichever side
   // has room) so it never sits on top of the thing it's explaining.
@@ -1021,7 +1302,7 @@ export function CoachTour({ onDone }: { onDone: () => void }) {
   }
 
   function next() {
-    if (step >= pageSteps.length - 1) finish();
+    if (!pageSteps || step >= pageSteps.length - 1) finish();
     else setStep((s) => s + 1);
   }
 
@@ -1029,7 +1310,7 @@ export function CoachTour({ onDone }: { onDone: () => void }) {
     setStep((s) => Math.max(0, s - 1));
   }
 
-  if (pageSteps.length === 0) return null;
+  if (!pageSteps || pageSteps.length === 0) return null;
 
   const s = pageSteps[step];
   const isLast = step === pageSteps.length - 1;
@@ -1054,21 +1335,42 @@ export function CoachTour({ onDone }: { onDone: () => void }) {
               : ({ top: cardTop, bottom: "auto" } as CSSProperties)
         }
       >
-        <div
+        {/* A plain flat bar here read as a stray dash, not a drag handle —
+            nothing else in the app uses that shape as a control, so there
+            was no prior pattern teaching users to grab it (confirmed live,
+            reported twice: "I still see dashes in the tour coach"). A
+            proper grip-dots glyph is the universally-recognized affordance
+            instead. */}
+        <button
+          type="button"
           className="tour__grip"
           onPointerDown={onGripDown}
           onPointerMove={onGripMove}
           onPointerUp={onGripUp}
           title="Drag to move"
           aria-label="Drag to move"
-        />
+        >
+          <IconGrip size={16} aria-hidden />
+        </button>
         <div className="tour__dots">
           {pageSteps.map((st, i) => (
-            <span key={st.target} className={`tour__dot${i === step ? " tour__dot--on" : ""}`} />
+            // Index, not st.target: more than one step can legitimately
+            // share a target (e.g. Tasks' own "Triaged for you" and "Read a
+            // task at a glance" both spotlight tasks-list), which made
+            // target a non-unique key here — confirmed live as a real
+            // React duplicate-key warning, not hypothetical.
+            <span key={`${st.target}-${i}`} className={`tour__dot${i === step ? " tour__dot--on" : ""}`} />
           ))}
         </div>
         <div className="tour__title">{s.title}</div>
         <p className="tour__body">{s.body}</p>
+        <div className="tour__demo">
+          <Segmented
+            options={[{ value: "sample", label: "Sample data" }, { value: "mine", label: "My data" }]}
+            value={sampleOn ? "sample" : "mine"}
+            onChange={(v) => toggleSample(v === "sample")}
+          />
+        </div>
         <div className="tour__actions">
           <button className="btn btn--ghost" onClick={finish}>Skip</button>
           <div className="tour__actions-right">

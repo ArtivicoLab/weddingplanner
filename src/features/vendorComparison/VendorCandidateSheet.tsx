@@ -46,7 +46,15 @@ export function VendorCandidateSheet({ open, candidateId, onClose }: Props) {
       setRating(editing.rating);
       setNotes(editing.notes);
     } else {
-      setCategory(vendorCategories[0] ?? "");
+      // Empty, not vendorCategories[0] — this field is free text (see
+      // VendorCandidate.category's own doc comment), and defaulting it to a
+      // real value made it indistinguishable from a locked/prefilled label
+      // instead of a field you're meant to fill in, same as every other
+      // field on this form. Doubly wrong here specifically: the first entry
+      // in the shared category list is "Venue", and this screen's whole
+      // premise (see its own empty-state copy) is "everything OTHER than
+      // venue" — venues get their own richer comparison screen.
+      setCategory("");
       setName("");
       setPhone("");
       setEmail("");

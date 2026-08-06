@@ -3,7 +3,9 @@
 // was active on the screen when "Add" was clicked.
 import { useEffect, useMemo, useState } from "react";
 import { BottomSheet } from "../../components/BottomSheet";
+import { GuestPicker } from "../../components/GuestPicker";
 import { useSchedule } from "../../stores/useSchedule";
+import { useGuests } from "../../stores/useGuests";
 import { confirmDialog } from "../../stores/useConfirm";
 import { useToast } from "../../stores/useToast";
 import { OCCASIONS, OCCASION_LABEL, type Occasion, type ScheduleKind } from "../../lib/types";
@@ -22,6 +24,7 @@ const KIND_LABEL: Record<ScheduleKind, string> = {
 
 export function ScheduleSheet({ open, itemId, defaultKind, onClose }: Props) {
   const { items, add, update, remove } = useSchedule();
+  const { items: guests } = useGuests();
   const { show } = useToast();
 
   const editing = useMemo(() => (itemId ? items.find((i) => i.id === itemId) ?? null : null), [itemId, items]);
@@ -131,6 +134,7 @@ export function ScheduleSheet({ open, itemId, defaultKind, onClose }: Props) {
         <input id="schedule-location" className="input" value={location} onChange={(e) => setLocation(e.target.value)} />
       </div>
 
+      <GuestPicker guests={guests} label="Or pick from your guests" onPick={(g) => setPersonInCharge(g.name)} />
       <div className="field">
         <label className="field__label" htmlFor="schedule-person">Person in charge</label>
         <input

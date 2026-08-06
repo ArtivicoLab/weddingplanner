@@ -148,11 +148,12 @@ async function loadStores() {
   useFloorPlanElements.getState().setAll(floorPlanElements);
 }
 
-// Load the sample straight into the in-memory stores. Nothing is written to
-// IndexedDB (db writes are gated off while demo mode is on), so the dummy
-// data is purely a display layer — it can never be pushed to a Sheet or
-// mistaken for real data later. Every reload rebuilds a fresh, complete demo.
-export function loadSampleIntoStores(s: Seed = buildSample()) {
+// Push a full Seed's worth of collections into the in-memory stores, without
+// touching Settings — the collection half of loadSampleIntoStores(), split
+// out so the Coach Tour can also use it to hand a real user's own
+// (snapshotted) data back after previewing the sample, which must NOT
+// re-apply the demo wedding profile the way loadSampleIntoStores() itself does.
+export function restoreCollections(s: Seed) {
   useTasks.getState().setAll(s.tasks);
   useExpenses.getState().setAll(s.expenses);
   useRooms.getState().setAll(s.rooms);
@@ -185,6 +186,55 @@ export function loadSampleIntoStores(s: Seed = buildSample()) {
   useEmergencyContacts.getState().setAll(s.emergencyContacts);
   useSpeeches.getState().setAll(s.speeches);
   useFloorPlanElements.getState().setAll(s.floorPlanElements);
+}
+
+// A live read of every collection store's current items, shaped exactly like
+// Seed so it round-trips straight back through restoreCollections() — used by
+// the Coach Tour to snapshot a real user's (possibly empty) data before
+// temporarily swapping in the sample, then hand it back when the tour closes.
+export function snapshotCollections(): Seed {
+  return {
+    tasks: useTasks.getState().items,
+    expenses: useExpenses.getState().items,
+    rooms: useRooms.getState().items,
+    guests: useGuests.getState().items,
+    vendors: useVendors.getState().items,
+    venueOptions: useVenueOptions.getState().items,
+    weddingParty: useWeddingParty.getState().items,
+    aisleOrder: useAisleOrder.getState().items,
+    contributors: useContributors.getState().items,
+    registryItems: useRegistry.getState().items,
+    partyGifts: usePartyGifts.getState().items,
+    stationeryItems: useStationery.getState().items,
+    moodboardImages: useMoodboard.getState().items,
+    decorItems: useDecor.getState().items,
+    flowerArrangements: useFlowers.getState().items,
+    attireItems: useAttire.getState().items,
+    accommodationBookings: useAccommodation.getState().items,
+    transportBookings: useTransportation.getState().items,
+    scheduleItems: useSchedule.getState().items,
+    musicItems: useMusic.getState().items,
+    packingItems: usePacking.getState().items,
+    shotListItems: useShotList.getState().items,
+    menuItems: useMenu.getState().items,
+    occasionProfiles: useOccasionProfiles.getState().items,
+    giftsReceived: useGiftsReceived.getState().items,
+    appointments: useAppointments.getState().items,
+    vendorQuestions: useVendorQuestions.getState().items,
+    calendarEntries: useCalendarEntries.getState().items,
+    vendorCandidates: useVendorCandidates.getState().items,
+    emergencyContacts: useEmergencyContacts.getState().items,
+    speeches: useSpeeches.getState().items,
+    floorPlanElements: useFloorPlanElements.getState().items,
+  };
+}
+
+// Load the sample straight into the in-memory stores. Nothing is written to
+// IndexedDB (db writes are gated off while demo mode is on), so the dummy
+// data is purely a display layer — it can never be pushed to a Sheet or
+// mistaken for real data later. Every reload rebuilds a fresh, complete demo.
+export function loadSampleIntoStores(s: Seed = buildSample()) {
+  restoreCollections(s);
   useSettings.getState().applyDemoProfile(buildDemoSettings());
 }
 
@@ -210,6 +260,17 @@ async function runBootstrap() {
   // actually hydrated — see resumePendingPush()'s own doc comment for why
   // this can't run any earlier.
   resumePendingPush();
+
+  // Backfill the connected Google account's email for devices that linked
+  // BEFORE the app started recording it (Settings.googleAccountEmail) —
+  // without this, an already-connected user wouldn't see which account
+  // their sheet uses until the next full reconnect. Silent token only
+  // (false): a background boot step must never pop an account picker; if
+  // the token needs reauth this quietly does nothing and the next real
+  // reconnect records it instead. Fire-and-forget — boot never waits on it.
+  void import("../lib/sync").then((sync) => {
+    if (sync.isConnected() && !sync.getAccountEmail()) void sync.rememberAccountEmail(false);
+  });
 }
 
 /**

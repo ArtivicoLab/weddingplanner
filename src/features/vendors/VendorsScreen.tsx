@@ -7,17 +7,21 @@ import { EmptyState } from "../../components/EmptyState";
 import { Chip, ChipRow } from "../../components/Chip";
 import { FilterPanel } from "../../components/FilterPanel";
 import { PageTourButton } from "../../components/PageTourButton";
-import { IconPlus, IconMail, IconPhone, IconWebsite, IconStar } from "../../components/icons";
+import { ContactChips } from "../../components/ContactChips";
+import { IconPlus, IconStar, IconEdit, IconTrash } from "../../components/icons";
 import { useVendors } from "../../stores/useVendors";
 import { useSettings } from "../../stores/useSettings";
+import { confirmDialog } from "../../stores/useConfirm";
+import { useToast } from "../../stores/useToast";
 import { onActivateKey } from "../../lib/a11y";
 import { money, VENDOR_STATUS_LABEL, VENDOR_STATUS_COLOR } from "../../lib/ui";
 import { VENDOR_STATUSES, type Vendor, type VendorStatus } from "../../lib/types";
 import { VendorSheet } from "./VendorSheet";
 
 export function VendorsScreen() {
-  const { items: vendors } = useVendors();
+  const { items: vendors, remove: removeVendor } = useVendors();
   const { currency, vendorCategories } = useSettings();
+  const { show } = useToast();
 
   const [categoryFilter, setCategoryFilter] = useState("");
   const [statusFilter, setStatusFilter] = useState<VendorStatus | "">("");
@@ -29,6 +33,11 @@ export function VendorsScreen() {
     [vendors]
   );
   const committedSpend = useMemo(() => bookedOrConfirmed.reduce((a, v) => a + (v.cost || 0), 0), [bookedOrConfirmed]);
+  // Same Booked/Confirmed scope as committedSpend, so the two read as a
+  // direct pair — "of what we've committed, here's what's actually gone
+  // out" — rather than mixing in Researching/Contacted vendors that don't
+  // have a real payment yet anyway.
+  const paidSoFar = useMemo(() => bookedOrConfirmed.reduce((a, v) => a + (v.totalPaid || 0), 0), [bookedOrConfirmed]);
 
   const filtered = useMemo(
     () =>
@@ -61,6 +70,18 @@ export function VendorsScreen() {
     setSheetOpen(true);
   }
 
+  async function handleRemove(vendor: Vendor) {
+    const ok = await confirmDialog({
+      title: `Remove ${vendor.name || "this vendor"}?`,
+      message: "This can't be undone.",
+      confirmLabel: "Remove",
+      danger: true,
+    });
+    if (!ok) return;
+    removeVendor(vendor.id);
+    show({ message: "Vendor removed" });
+  }
+
   return (
     <div>
       <div className="spread" style={{ alignItems: "flex-start", gap: 12, marginBottom: "var(--sp-4)" }}>
@@ -91,6 +112,10 @@ export function VendorsScreen() {
             <div className="card stat">
               <div className="k">Committed spend</div>
               <div className="v">{money(committedSpend, currency)}</div>
+            </div>
+            <div className="card stat">
+              <div className="k">Paid so far</div>
+              <div className="v">{money(paidSoFar, currency)}</div>
             </div>
           </div>
 
@@ -142,7 +167,13 @@ export function VendorsScreen() {
                   </div>
                   <div className="taskgroup__card">
                     {list.map((v) => (
-                      <VendorRow key={v.id} vendor={v} currency={currency} onOpen={() => openEdit(v.id)} />
+                      <VendorRow
+                        key={v.id}
+                        vendor={v}
+                        currency={currency}
+                        onOpen={() => openEdit(v.id)}
+                        onRemove={() => void handleRemove(v)}
+                      />
                     ))}
                   </div>
                 </section>
@@ -157,9 +188,34 @@ export function VendorsScreen() {
   );
 }
 
-function VendorRow({ vendor, currency, onOpen }: { vendor: Vendor; currency: string; onOpen: () => void }) {
+function VendorRow({
+  vendor,
+  currency,
+  onOpen,
+  onRemove,
+}: {
+  vendor: Vendor;
+  currency: string;
+  onOpen: () => void;
+  onRemove: () => void;
+}) {
   return (
-    <div className="task" role="button" tabIndex={0} style={{ cursor: "pointer" }} onClick={onOpen} onKeyDown={onActivateKey(onOpen)}>
+    <div className="task vendorrow" role="button" tabIndex={0} style={{ cursor: "pointer" }} onClick={onOpen} onKeyDown={onActivateKey(onOpen)}>
+      {vendor.rating > 0 && (
+        // A big, low-opacity filled star behind the row's own content — same
+        // "watermark" language as the app's corner flowers (see .cornerdecor
+        // in base.css): scales both size and opacity with the rating itself,
+        // so a 5-star vendor visibly reads as more vivid than a 3-star one
+        // even before your eye reaches the small "X/5" chip below.
+        <IconStar
+          aria-hidden
+          className="vendorrow__starmark"
+          size={58 + vendor.rating * 10}
+          fill="currentColor"
+          stroke="none"
+          style={{ opacity: 0.08 + vendor.rating * 0.032 }}
+        />
+      )}
       <span className="task__body">
         <span className="task__title">{vendor.name || "Untitled vendor"}</span>
         <span className="task__meta">
@@ -172,18 +228,51 @@ function VendorRow({ vendor, currency, onOpen }: { vendor: Vendor; currency: str
               <IconStar size={12} style={{ color: "var(--warn)" }} /> {vendor.rating}/5
             </span>
           )}
-          {vendor.phone && (
-            <span className="dotchip"><IconPhone size={11} /> {vendor.phone}</span>
-          )}
-          {vendor.email && (
-            <span className="dotchip"><IconMail size={11} /> {vendor.email}</span>
-          )}
-          {vendor.website && (
-            <span className="dotchip"><IconWebsite size={11} /> Website</span>
-          )}
+          <ContactChips phone={vendor.phone} email={vendor.email} website={vendor.website} />
         </span>
       </span>
-      {vendor.cost > 0 && <span style={{ fontWeight: 700, flex: "none" }}>{money(vendor.cost, currency)}</span>}
+      {vendor.cost > 0 && (
+        <span style={{ display: "flex", flexDirection: "column", alignItems: "flex-end", flex: "none" }}>
+          <span style={{ fontWeight: 700 }}>{money(vendor.cost, currency)}</span>
+          <span
+            className="fs-12"
+            style={{
+              color:
+                vendor.totalPaid >= vendor.cost && vendor.totalPaid > 0
+                  ? "var(--success)"
+                  : vendor.totalPaid > 0
+                    ? "var(--warn)"
+                    : "var(--muted)",
+            }}
+          >
+            {vendor.totalPaid >= vendor.cost && vendor.totalPaid > 0
+              ? "Paid in full"
+              : vendor.totalPaid > 0
+                ? `${money(vendor.totalPaid, currency)} paid`
+                : "Not paid yet"}
+          </span>
+        </span>
+      )}
+      <button
+        className="icon-btn"
+        aria-label={`Edit ${vendor.name || "vendor"}`}
+        onClick={(e) => {
+          e.stopPropagation();
+          onOpen();
+        }}
+      >
+        <IconEdit size={15} />
+      </button>
+      <button
+        className="icon-btn"
+        aria-label={`Remove ${vendor.name || "vendor"}`}
+        onClick={(e) => {
+          e.stopPropagation();
+          onRemove();
+        }}
+      >
+        <IconTrash size={15} />
+      </button>
     </div>
   );
 }

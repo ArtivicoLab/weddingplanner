@@ -480,12 +480,23 @@ export function buildSample(): Seed {
     [23, "+1"],
     [41, "Wheelchair access"],
   ];
-  function generatedGuest(i: number, receptionRoomId: string, receptionSeatIndex: number): Guest {
+  // tableIndex clusters each table around ONE mostly-dominant guest tag
+  // (cycling through the 7 tags table by table) instead of round-robining
+  // guestTag by raw guest index — the old i % TAGS.length scheme meant every
+  // ~10-seat table cut across all 7 tags roughly evenly, so the Guests
+  // screen's per-table "Mostly X" composition label never had a real
+  // majority to report. Every 4th seat still gets a different (rotating)
+  // tag so a table isn't unrealistically 100% one tag.
+  function generatedGuest(i: number, tableIndex: number, receptionRoomId: string, receptionSeatIndex: number): Guest {
     const name = `${FIRSTS[i % FIRSTS.length]} ${LASTS[(i + Math.floor(i / FIRSTS.length) * 7) % LASTS.length]}`;
     const seated = receptionRoomId !== "";
     const rsvp: Guest["rsvp"] = seated ? "Yes" : i % 2 === 0 ? "Pending" : "No";
     const mealPreference = MEALS[i % MEALS.length];
-    const guestTag = TAGS[i % TAGS.length];
+    const dominantTagIdx = tableIndex % TAGS.length;
+    const guestTag =
+      receptionSeatIndex >= 0 && receptionSeatIndex % 4 === 3
+        ? TAGS[(dominantTagIdx + 1 + Math.floor(receptionSeatIndex / 4)) % TAGS.length]
+        : TAGS[dominantTagIdx];
     const isChild = i % 53 === 0;
     // Arrivals staggered in 15-minute waves from 16:00 to 18:45 (Reception start).
     const slot = i % 12;
@@ -510,19 +521,31 @@ export function buildSample(): Seed {
   }
 
   let gi = 0;
-  for (let seatIndex = 4; seatIndex < 10; seatIndex++) guests.push(generatedGuest(gi++, headTable.id, seatIndex));
-  for (let seatIndex = 4; seatIndex < 10; seatIndex++) guests.push(generatedGuest(gi++, guestTables[0].id, seatIndex));
-  for (let seatIndex = 2; seatIndex < 10; seatIndex++) guests.push(generatedGuest(gi++, guestTables[1].id, seatIndex));
-  for (let seatIndex = 2; seatIndex < 10; seatIndex++) guests.push(generatedGuest(gi++, guestTables[2].id, seatIndex));
+  let tableIdx = 0;
+  for (let seatIndex = 4; seatIndex < 10; seatIndex++) guests.push(generatedGuest(gi++, tableIdx, headTable.id, seatIndex));
+  tableIdx++;
+  for (let seatIndex = 4; seatIndex < 10; seatIndex++) guests.push(generatedGuest(gi++, tableIdx, guestTables[0].id, seatIndex));
+  tableIdx++;
+  for (let seatIndex = 2; seatIndex < 10; seatIndex++) guests.push(generatedGuest(gi++, tableIdx, guestTables[1].id, seatIndex));
+  tableIdx++;
+  for (let seatIndex = 2; seatIndex < 10; seatIndex++) guests.push(generatedGuest(gi++, tableIdx, guestTables[2].id, seatIndex));
+  tableIdx++;
   for (let t = 3; t < guestTables.length; t++) {
-    for (let seatIndex = 0; seatIndex < 10; seatIndex++) guests.push(generatedGuest(gi++, guestTables[t].id, seatIndex));
+    for (let seatIndex = 0; seatIndex < 10; seatIndex++) guests.push(generatedGuest(gi++, tableIdx, guestTables[t].id, seatIndex));
+    tableIdx++;
   }
   // 2 more, left unseated alongside the 8 named guests above with no seat —
   // 10 unseated total out of 500.
-  guests.push(generatedGuest(gi++, "", -1));
-  guests.push(generatedGuest(gi++, "", -1));
+  guests.push(generatedGuest(gi++, tableIdx++, "", -1));
+  guests.push(generatedGuest(gi++, tableIdx++, "", -1));
 
   // ---------------- Wedding Party ----------------
+  // Linked to the matching Guest record by name where one exists (Sarah
+  // Williams, Matthew Davis, etc. — see the guests array above), same as a
+  // real "Pick from your guests" pick would do, so this demo shows the
+  // linked RSVP/seat status instead of leaving it looking unseated. Linda
+  // Rivera and David Chen have no matching guest yet, same as any wedding
+  // party member added before their guest record exists.
   function partyMember(role: string, name: string, side: WeddingPartyMember["side"], duties: string, giftIdea = ""): WeddingPartyMember {
     return {
       id: newId(),
@@ -534,6 +557,7 @@ export function buildSample(): Seed {
       duties,
       giftIdea,
       notes: "",
+      guestId: guests.find((g) => g.name === name)?.id ?? "",
       createdAt: ts,
       updatedAt: ts,
     };
@@ -582,7 +606,7 @@ export function buildSample(): Seed {
     return { id: newId(), item, store, price, purchasedBy, status, notes: "", createdAt: ts, updatedAt: ts };
   }
   const registryItems: RegistryItem[] = [
-    registryItem("Stand mixer", "Williams Sonoma", 429, "Purchased", "Linda Rivera"),
+    registryItem("Stand mixer", "Williams Sonoma", 429, "Purchased", "John Carter"),
     registryItem("Cast iron dutch oven", "Williams Sonoma", 249, "Reserved"),
     registryItem("Espresso machine", "Crate & Barrel", 599, "Wanted"),
     registryItem("Bedding set", "Crate & Barrel", 189, "Wanted"),

@@ -10,4 +10,5 @@ export const useWeddingParty = createCrud<WeddingPartyMember>("weddingParty", ()
   duties: "",
   giftIdea: "",
   notes: "",
+  guestId: "",
 }));

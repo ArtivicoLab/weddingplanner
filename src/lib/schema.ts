@@ -137,7 +137,7 @@ export const HEADERS: Record<string, string[]> = {
     "createdAt", "updatedAt",
   ],
   [TAB.WeddingParty]: [
-    "id", "role", "name", "side", "phone", "email", "duties", "giftIdea", "notes",
+    "id", "role", "name", "side", "phone", "email", "duties", "giftIdea", "notes", "guestId",
     "createdAt", "updatedAt",
   ],
   [TAB.AisleOrder]: [
@@ -317,13 +317,16 @@ export function rowToVenueOption(r: string[]): VenueOption {
 
 // ---- Wedding Party ----
 export function weddingPartyMemberToRow(w: WeddingPartyMember): string[] {
-  return [w.id, w.role, w.name, w.side, w.phone, w.email, w.duties, w.giftIdea, w.notes, w.createdAt, w.updatedAt];
+  return [
+    w.id, w.role, w.name, w.side, w.phone, w.email, w.duties, w.giftIdea, w.notes, w.guestId,
+    w.createdAt, w.updatedAt,
+  ];
 }
 export function rowToWeddingPartyMember(r: string[]): WeddingPartyMember {
   return {
     id: s(r[0]), role: s(r[1]), name: s(r[2]), side: (s(r[3]) || "Bride") as WeddingSide,
     phone: s(r[4]), email: s(r[5]), duties: s(r[6]), giftIdea: s(r[7]), notes: s(r[8]),
-    createdAt: s(r[9]), updatedAt: s(r[10]),
+    guestId: s(r[9]), createdAt: s(r[10]), updatedAt: s(r[11]),
   };
 }
 

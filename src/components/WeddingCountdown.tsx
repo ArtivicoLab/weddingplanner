@@ -183,6 +183,9 @@ interface Props {
   proposalDate?: string;
   partner1Name?: string;
   partner2Name?: string;
+  /** Where the marriage happens — Settings.venueName, which Venue
+      Comparison's "mark winner" fills in automatically. "" = not chosen. */
+  venueName?: string;
 }
 
 export function WeddingCountdown({
@@ -191,6 +194,7 @@ export function WeddingCountdown({
   proposalDate = "",
   partner1Name = "",
   partner2Name = "",
+  venueName = "",
 }: Props) {
   const target = weddingMoment(weddingDate, weddingTime);
   const parts = useCountdown(target);
@@ -274,6 +278,14 @@ export function WeddingCountdown({
           {!parts.past && <> <em>"I do"</em></>}
         </span>
       </div>
+      {/* The place, right under the when — filled in the moment a venue is
+          crowned on the Venue Comparison screen (or typed by hand on the
+          Wedding profile). Same accent-italic voice as "&" and "I do". */}
+      {venueName && (
+        <p className="wcd__venue">
+          <em>at</em> {venueName}
+        </p>
+      )}
       {/* The journey wire: hairline track, accent fill to the elapsed share
           of proposal→wedding, and a traveling glint (the mockup's signature
           move). The glint runs even with no proposal date set — the wire

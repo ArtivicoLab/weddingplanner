@@ -6,6 +6,7 @@
 import { useState } from "react";
 import { Segmented } from "../../components/Segmented";
 import { LockGatedButton } from "../../components/LockGatedButton";
+import { PageTourButton } from "../../components/PageTourButton";
 import { IconClose, IconPlus, IconChevron } from "../../components/icons";
 import { useSettings } from "../../stores/useSettings";
 import { useSync } from "../../stores/useSync";
@@ -114,6 +115,7 @@ export function SettingsScreen() {
     mealOptions,
     partyRoles,
     activated,
+    googleAccountEmail,
     update,
   } = useSettings();
   const {
@@ -248,12 +250,15 @@ export function SettingsScreen() {
     <div className="settings">
       <div className="spread" style={{ alignItems: "flex-start" }}>
         <h1 className="page-title" style={{ marginBottom: 0 }}>Settings</h1>
-        {!demo && (
-          <span className={`syncpill ${syncPillCls}`}>
-            <span className="syncpill__dot" />
-            {syncPillText} · v{APP_VERSION}
-          </span>
-        )}
+        <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+          <PageTourButton />
+          {!demo && (
+            <span className={`syncpill ${syncPillCls}`}>
+              <span className="syncpill__dot" />
+              {syncPillText} · v{APP_VERSION}
+            </span>
+          )}
+        </div>
       </div>
       <p className="page-sub">Make Wedding Planner yours.</p>
 
@@ -303,6 +308,17 @@ export function SettingsScreen() {
                   ? "Connected. Your data lives in your own Google Drive."
                   : "Connect to back up your data and sync it across devices."}
             </div>
+            {/* Explicit, not just implied by the "Connected" hint above — if
+                you have several Google accounts this is the one place that
+                says outright which one your sheet is in, so reconnecting
+                later (here or from the reauth prompt) never means guessing
+                at the account picker. */}
+            {connected && googleAccountEmail && (
+              <div className="srow__hint srow__account">
+                <span className="dot-9" aria-hidden />
+                Signed in as <b className="txt-strong">{googleAccountEmail}</b>
+              </div>
+            )}
           </div>
           <div className="srow__control">
             {!hasClientId ? (

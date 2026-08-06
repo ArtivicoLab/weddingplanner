@@ -1,21 +1,46 @@
 // Photo & Video Shot List: every shot to capture, grouped by category,
 // checkbox-style rows (toggle `captured`), priority shown as a colored dot.
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Checkbox } from "../../components/Checkbox";
 import { EmptyState } from "../../components/EmptyState";
 import { PageTourButton } from "../../components/PageTourButton";
-import { IconPlus } from "../../components/icons";
+import { IconPlus, IconEdit, IconTrash } from "../../components/icons";
 import { useShotList } from "../../stores/useShotList";
+import { confirmDialog } from "../../stores/useConfirm";
+import { useToast } from "../../stores/useToast";
 import { onActivateKey } from "../../lib/a11y";
 import { PRIORITY_COLOR, PRIORITY_LABEL } from "../../lib/ui";
 import type { ShotListItem } from "../../lib/types";
 import { ShotListSheet } from "./ShotListSheet";
 
 export function ShotListScreen() {
-  const { items, update } = useShotList();
+  const { items, update, remove } = useShotList();
+  const { show } = useToast();
 
   const [sheetOpen, setSheetOpen] = useState(false);
   const [editId, setEditId] = useState<string | null>(null);
+  const [lightboxUrl, setLightboxUrl] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!lightboxUrl) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setLightboxUrl(null);
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [lightboxUrl]);
+
+  async function handleRemove(item: ShotListItem) {
+    const ok = await confirmDialog({
+      title: `Remove ${item.shotDescription || "this shot"}?`,
+      message: "This can't be undone.",
+      confirmLabel: "Remove",
+      danger: true,
+    });
+    if (!ok) return;
+    remove(item.id);
+    show({ message: "Shot removed" });
+  }
 
   const capturedCount = useMemo(() => items.filter((i) => i.captured).length, [items]);
 
@@ -89,19 +114,30 @@ export function ShotListScreen() {
                       label={i.captured ? `Mark ${i.shotDescription || "shot"} as not captured` : `Mark ${i.shotDescription || "shot"} as captured`}
                     />
                     {i.photoUrl && (
-                      <img
-                        src={i.photoUrl}
-                        alt=""
-                        style={{ width: 34, height: 34, borderRadius: 8, objectFit: "cover", flex: "none" }}
-                      />
+                      <button
+                        className="icon-btn"
+                        style={{ width: 34, height: 34, padding: 0, borderRadius: 8, flex: "none" }}
+                        aria-label={`View reference photo for ${i.shotDescription || "this shot"} larger`}
+                        title="View larger"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setLightboxUrl(i.photoUrl);
+                        }}
+                      >
+                        <img
+                          src={i.photoUrl}
+                          alt=""
+                          style={{ width: "100%", height: "100%", borderRadius: 8, objectFit: "cover", display: "block" }}
+                        />
+                      </button>
                     )}
                     <span
                       className="task__body"
                       role="button"
                       tabIndex={0}
                       style={{ cursor: "pointer" }}
-                      onClick={() => openEdit(i.id)}
-                      onKeyDown={onActivateKey(() => openEdit(i.id))}
+                      onClick={() => (i.photoUrl ? setLightboxUrl(i.photoUrl) : openEdit(i.id))}
+                      onKeyDown={onActivateKey(() => (i.photoUrl ? setLightboxUrl(i.photoUrl) : openEdit(i.id)))}
                     >
                       <span className="task__title" style={i.captured ? { textDecoration: "line-through", opacity: 0.6 } : undefined}>
                         {i.shotDescription || "Untitled shot"}
@@ -113,6 +149,26 @@ export function ShotListScreen() {
                         </span>
                       </span>
                     </span>
+                    <button
+                      className="icon-btn"
+                      aria-label={`Edit ${i.shotDescription || "this shot"}`}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        openEdit(i.id);
+                      }}
+                    >
+                      <IconEdit size={15} />
+                    </button>
+                    <button
+                      className="icon-btn"
+                      aria-label={`Remove ${i.shotDescription || "this shot"}`}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        void handleRemove(i);
+                      }}
+                    >
+                      <IconTrash size={15} />
+                    </button>
                   </div>
                 ))}
               </div>
@@ -123,6 +179,19 @@ export function ShotListScreen() {
       )}
 
       <ShotListSheet open={sheetOpen} itemId={editId} onClose={() => setSheetOpen(false)} />
+
+      {lightboxUrl && (
+        <div
+          className="imglightbox"
+          role="button"
+          tabIndex={0}
+          aria-label="Close larger photo view"
+          onClick={() => setLightboxUrl(null)}
+          onKeyDown={onActivateKey(() => setLightboxUrl(null))}
+        >
+          <img src={lightboxUrl} alt="" />
+        </div>
+      )}
     </div>
   );
 }

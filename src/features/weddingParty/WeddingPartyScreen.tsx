@@ -6,18 +6,19 @@ import { useMemo, useState } from "react";
 import { EmptyState } from "../../components/EmptyState";
 import { PageTourButton } from "../../components/PageTourButton";
 import { Segmented } from "../../components/Segmented";
+import { ContactChips } from "../../components/ContactChips";
 import {
   IconWeddingParty,
   IconPlus,
-  IconMail,
-  IconPhone,
   IconChevronUp,
   IconChevronDown,
 } from "../../components/icons";
 import { useWeddingParty } from "../../stores/useWeddingParty";
 import { useAisleOrder } from "../../stores/useAisleOrder";
+import { useGuests } from "../../stores/useGuests";
 import { onActivateKey } from "../../lib/a11y";
-import type { AislePosition, WeddingPartyMember, WeddingSide } from "../../lib/types";
+import { RSVP_COLOR, RSVP_LABEL } from "../../lib/ui";
+import type { AislePosition, Guest, WeddingPartyMember, WeddingSide } from "../../lib/types";
 import { WeddingPartySheet } from "./WeddingPartySheet";
 import { AisleOrderSheet } from "./AisleOrderSheet";
 
@@ -37,11 +38,11 @@ export function WeddingPartyScreen() {
         <PageTourButton />
       </div>
 
-      <div style={{ marginBottom: "var(--sp-4)" }}>
+      <div style={{ marginBottom: "var(--sp-4)" }} data-tour="party-tabs">
         <Segmented
           options={[
-            { value: "party", label: "Wedding Party" },
-            { value: "aisle", label: "Aisle Order" },
+            { value: "party", label: "Wedding Party", dataTour: "party-tab-party" },
+            { value: "aisle", label: "Aisle Order", dataTour: "party-tab-aisle" },
           ]}
           value={tab}
           onChange={(v) => setTab(v as Tab)}
@@ -55,6 +56,7 @@ export function WeddingPartyScreen() {
 
 function PartyList() {
   const { items: members } = useWeddingParty();
+  const { items: guests } = useGuests();
 
   const [sheetOpen, setSheetOpen] = useState(false);
   const [editId, setEditId] = useState<string | null>(null);
@@ -108,7 +110,7 @@ function PartyList() {
                   </div>
                   <div className="taskgroup__card">
                     {list.map((w) => (
-                      <MemberRow key={w.id} member={w} onOpen={() => openEdit(w.id)} />
+                      <MemberRow key={w.id} member={w} guests={guests} onOpen={() => openEdit(w.id)} />
                     ))}
                   </div>
                 </section>
@@ -161,10 +163,10 @@ function AisleOrderList() {
         </EmptyState>
       ) : (
         <>
-          <button className="btn btn--primary btn--auto" style={{ marginBottom: "var(--sp-4)" }} onClick={openAdd}>
+          <button className="btn btn--primary btn--auto" data-tour="aisle-add" style={{ marginBottom: "var(--sp-4)" }} onClick={openAdd}>
             <IconPlus size={16} /> Add Position
           </button>
-          <div className="taskgroup__card">
+          <div className="taskgroup__card" data-tour="aisle-list">
             {sorted.map((p, i) => (
               <AisleRow
                 key={p.id}
@@ -245,7 +247,8 @@ function AisleRow({
   );
 }
 
-function MemberRow({ member, onOpen }: { member: WeddingPartyMember; onOpen: () => void }) {
+function MemberRow({ member, guests, onOpen }: { member: WeddingPartyMember; guests: Guest[]; onOpen: () => void }) {
+  const linkedGuest = member.guestId ? guests.find((g) => g.id === member.guestId) : undefined;
   return (
     <div className="task" role="button" tabIndex={0} style={{ cursor: "pointer" }} onClick={onOpen} onKeyDown={onActivateKey(onOpen)}>
       <span className="task__body">
@@ -254,8 +257,15 @@ function MemberRow({ member, onOpen }: { member: WeddingPartyMember; onOpen: () 
           <span className="pill" style={{ color: "var(--accent-text)", background: "var(--accent-soft)", border: "none" }}>
             {member.role || "No role set"}
           </span>
-          {member.phone && <span className="dotchip"><IconPhone size={11} /> {member.phone}</span>}
-          {member.email && <span className="dotchip"><IconMail size={11} /> {member.email}</span>}
+          {/* Live off the linked Guest record, not a cached field — this is
+              exactly the "they'll also have a seat and show as attending"
+              status that made a disconnected copy the wrong call. */}
+          {linkedGuest && (
+            <span className="fs-13" style={{ color: RSVP_COLOR[linkedGuest.rsvp], fontWeight: 700 }}>
+              RSVP {RSVP_LABEL[linkedGuest.rsvp]}
+            </span>
+          )}
+          <ContactChips phone={member.phone} email={member.email} />
           {member.duties && <span className="muted fs-13">{member.duties}</span>}
         </span>
       </span>

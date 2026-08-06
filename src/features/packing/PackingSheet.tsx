@@ -3,7 +3,9 @@
 import { useEffect, useMemo, useState } from "react";
 import { BottomSheet } from "../../components/BottomSheet";
 import { Checkbox } from "../../components/Checkbox";
+import { GuestPicker } from "../../components/GuestPicker";
 import { usePacking } from "../../stores/usePacking";
+import { useGuests } from "../../stores/useGuests";
 import { confirmDialog } from "../../stores/useConfirm";
 import { useToast } from "../../stores/useToast";
 import { OCCASIONS, OCCASION_LABEL, type Occasion } from "../../lib/types";
@@ -16,6 +18,7 @@ interface Props {
 
 export function PackingSheet({ open, itemId, onClose }: Props) {
   const { items, add, update, remove } = usePacking();
+  const { items: guests } = useGuests();
   const { show } = useToast();
 
   const editing = useMemo(() => (itemId ? items.find((i) => i.id === itemId) ?? null : null), [itemId, items]);
@@ -114,6 +117,7 @@ export function PackingSheet({ open, itemId, onClose }: Props) {
         </select>
       </div>
 
+      <GuestPicker guests={guests} label="Or pick from your guests" onPick={(g) => setAssignedTo(g.name)} />
       <div className="field">
         <label className="field__label" htmlFor="packing-assigned">Assigned to</label>
         <input

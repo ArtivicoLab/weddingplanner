@@ -257,7 +257,17 @@ export type WeddingSide = "Bride" | "Groom";
 
 /** A member of the wedding party (Wedding Party) — own collection, distinct
     from the general Guest List, since it carries duties/gift-idea fields the
-    reference product tracks on a separate tab. */
+    reference product tracks on a separate tab. `guestId` links this record to
+    the SAME person's Guest record (empty = not linked, e.g. someone not yet
+    added as a guest) — a wedding party member still needs an RSVP and an
+    actual seat like anyone else, and without this link that would live on a
+    second, disconnected "copy" of the same person instead of the one real
+    Guest record the rest of the app (Seating, RSVP tracking) already
+    manages. name/phone/email stay on this record too (not just derived from
+    the guest) so a member can exist before they're added as a guest, or
+    never be one at all (e.g. an officiant); when linked, the picker in
+    WeddingPartySheet fills them in from the guest as a starting point, not a
+    permanent mirror. */
 export interface WeddingPartyMember {
   id: string;
   role: string; // from Settings.partyRoles
@@ -268,6 +278,7 @@ export interface WeddingPartyMember {
   duties: string;
   giftIdea: string;
   notes: string;
+  guestId: string;
   createdAt: string;
   updatedAt: string;
 }
@@ -733,6 +744,13 @@ export interface Settings {
   partyRoles: string[]; // Wedding Party's role picklist
   accessCode: string; // Etsy purchase code the buyer entered ("" = not activated)
   activated: boolean; // true once a valid accessCode was entered — unlocks Google Sheets connect
+  // Which Google account the Sheets connection last WORKED with ("" = never
+  // connected). Someone with several Google accounts otherwise ends up
+  // guessing at the account picker on every reauth — this is surfaced on the
+  // sync pill, Sidebar footer, and Settings so the right email is always one
+  // glance away. Recorded only after a successful sheet operation (never from
+  // a failed/wrong-account attempt), local-only like every per-device field.
+  googleAccountEmail: string;
 }
 
 export const DEFAULT_EXPENSE_CATEGORIES = [

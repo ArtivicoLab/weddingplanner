@@ -109,7 +109,7 @@ export function DecorScreen() {
             </button>
           </div>
 
-          <FilterPanel activeCount={statusFilter ? 1 : 0}>
+          <FilterPanel activeCount={statusFilter ? 1 : 0} dataTour="decor-filters">
             <div className="field" style={{ marginBottom: 0 }}>
               <div className="field__label">Status</div>
               <ChipRow>

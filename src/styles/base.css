@@ -573,6 +573,99 @@ img { max-width: 100%; display: block; }
 @media (prefers-reduced-motion: reduce) { .petalfall { display: none; } }
 @media print { .petalfall { display: none; } }
 
+/* ---------- blooming flower (BloomingFlower.tsx) ----------
+   The owner's 4-stage watercolor rose (/flower-bloom.webp, four
+   bottom-center-anchored quarters) cross-fading bud → full bloom → bud on
+   an endless 18s ping-pong. Six 3s segments — stages 1,2,3,4,3,2 — with a
+   ~6%-of-cycle opacity cross-fade centered on each boundary, so the rose
+   melts between stages instead of snapping. Both ends of the loop meet on
+   the bud at full opacity, so the wrap is seamless. A gentle breathe on
+   the container (same 18s clock) keeps it alive even mid-segment. */
+.bloom {
+  position: relative;
+  aspect-ratio: 400 / 456; /* one sheet quarter's real proportions */
+  pointer-events: none;
+  transform-origin: 50% 100%; /* breathe grows from the stem, like a plant */
+  animation: bloom-breathe 18s ease-in-out infinite;
+}
+.bloom__frame {
+  position: absolute;
+  inset: 0;
+  background-image: url("/flower-bloom.webp");
+  background-repeat: no-repeat;
+  background-size: 400% 100%;
+  opacity: 0;
+  animation: 18s linear infinite;
+}
+.bloom__frame--0 { background-position: 0% 0; animation-name: bloom-f0; }
+.bloom__frame--1 { background-position: 33.3333% 0; animation-name: bloom-f1; }
+.bloom__frame--2 { background-position: 66.6667% 0; animation-name: bloom-f2; }
+.bloom__frame--3 { background-position: 100% 0; animation-name: bloom-f3; }
+@keyframes bloom-f0 {
+  0%, 13.7% { opacity: 1; }
+  19.7%, 97% { opacity: 0; }
+  100% { opacity: 1; }
+}
+@keyframes bloom-f1 {
+  0%, 13.7% { opacity: 0; }
+  19.7%, 30.3% { opacity: 1; }
+  36.3%, 80.3% { opacity: 0; }
+  86.3%, 97% { opacity: 1; }
+  100% { opacity: 0; }
+}
+@keyframes bloom-f2 {
+  0%, 30.3% { opacity: 0; }
+  36.3%, 47% { opacity: 1; }
+  53%, 63.7% { opacity: 0; }
+  69.7%, 80.3% { opacity: 1; }
+  86.3%, 100% { opacity: 0; }
+}
+@keyframes bloom-f3 {
+  0%, 47% { opacity: 0; }
+  53%, 63.7% { opacity: 1; }
+  69.7%, 100% { opacity: 0; }
+}
+@keyframes bloom-breathe {
+  0%, 100% { transform: scale(0.985); }
+  50% { transform: scale(1.015); } /* peak lands on the full-bloom segment */
+}
+/* Static full bloom instead of animating — unlike .petalfall (whose frozen
+   petals would look broken), a still rose is just a pretty watermark. */
+@media (prefers-reduced-motion: reduce) {
+  .bloom { animation: none; }
+  .bloom__frame { animation: none; }
+  .bloom__frame--3 { opacity: 1; }
+}
+@media print { .bloom { display: none; } }
+
+/* Placement: big fixed centerpiece behind the whole app — sibling of
+   .petalfall on the same z-index:0 plane, under the z-index:1 .app__col.
+   Watermark-faint so cards and text stay fully readable over it. */
+.app__bloom {
+  position: fixed;
+  left: 50%;
+  top: 50%;
+  translate: -50% -52%; /* translate, not transform — transform carries bloom-breathe */
+  width: min(62vh, 68vw);
+  z-index: 0;
+  opacity: 0.2;
+}
+:root[data-theme="dark"] .app__bloom { opacity: 0.12; }
+
+/* Placement: soft backdrop rising from the sidebar's foot, tucked behind
+   the nav rows (negative z-index inside the sidebar's own stacking
+   context, so every row, the live feed, and the footer paint over it). */
+.sidebar__bloom {
+  position: absolute;
+  left: 50%;
+  bottom: 16px;
+  translate: -50%;
+  width: 200px;
+  z-index: -1;
+  opacity: 0.32;
+}
+:root[data-theme="dark"] .sidebar__bloom { opacity: 0.2; }
+
 .brand-demo {
   font-family: var(--font);
   font-size: 10px;
@@ -597,6 +690,14 @@ img { max-width: 100%; display: block; }
   display: grid;
   place-items: center;
   flex: none;
+  /* White text over this gradient measures ~4.3:1 at the --accent (orange)
+     end — under the 4.5:1 AA minimum for text this small, confirmed as a
+     real legibility complaint at the smaller size Tasks uses (24px, 9.5px
+     initials). A soft dark shadow adds a legibility margin without
+     touching the gradient itself, which is reused at sizes/contexts where
+     it already reads fine (Header's Settings icon, larger avatars) — this
+     fixes the weak point without a broader token change. */
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.45);
 }
 
 /* ---------- sidebar (desktop) ---------- */
@@ -720,6 +821,54 @@ img { max-width: 100%; display: block; }
   padding: 2px 8px;
 }
 .sidebar__item--on .sidebar__badge { background: color-mix(in srgb, var(--surface) 65%, transparent); }
+/* Live wedding-countdown pill on the "Wedding" nav row (SidebarCountdown.tsx):
+   days + a ticking HH:MM:SS on the app's signature pink→lavender gradient,
+   with a slow traveling sheen so it reads as alive even between second
+   ticks. White text is safe here for the same reason it is on
+   .sidebar__item--on — same gradient. */
+.sidebar__wcd {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: baseline;
+  gap: 5px;
+  font-size: 10.5px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: #fff;
+  background: linear-gradient(110deg, var(--accent), var(--accent-2), var(--accent));
+  background-size: 220% 100%;
+  animation: sidebar-wcd-sheen 6s linear infinite;
+  border-radius: var(--r-pill);
+  padding: 3px 8px;
+  box-shadow: 0 2px 8px color-mix(in srgb, var(--accent) 25%, transparent);
+}
+.sidebar__wcddays {
+  font-family: var(--font-display);
+  font-size: 12.5px;
+  line-height: 1;
+}
+.sidebar__wcdsec { display: inline-block; animation: sidebar-wcdsec-pop 300ms var(--ease); }
+@keyframes sidebar-wcd-sheen {
+  from { background-position: 0% 0; }
+  to { background-position: -220% 0; }
+}
+@keyframes sidebar-wcdsec-pop {
+  from { transform: scale(1.35); }
+  to { transform: scale(1); }
+}
+/* On the active (already-gradient) row the pill flips to a translucent
+   surface chip so it doesn't vanish gradient-into-gradient — same move as
+   .sidebar__item--on .sidebar__badge above. */
+.sidebar__item--on .sidebar__wcd {
+  background: color-mix(in srgb, var(--surface) 78%, transparent);
+  color: var(--accent-text);
+  animation: none;
+  box-shadow: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .sidebar__wcd { animation: none; }
+  .sidebar__wcdsec { animation: none; }
+}
 
 /* A compact "upcoming events" feed filling the sidebar's own dead space
    below the nav groups, styled like a livestream chat scrollback (the
@@ -787,11 +936,34 @@ img { max-width: 100%; display: block; }
    version footer instead of living at the end of the nav scroll, so it's
    always in view. Expanded by default; collapsing (see Sidebar.tsx) leaves
    just the header strip and hands the space back to the nav. */
+/* Positioning wrapper for the nav scroll + the floating Live panel — the
+   panel overlays the bottom of the scroll instead of docking below it, so
+   the tabs stay faintly visible through its frosted translucent glass. */
+.sidebar__mid {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
 .sidebar__live {
-  flex: none;
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
   border-top: 1px solid var(--hairline);
   padding: 0 var(--sp-2) var(--sp-2);
+  /* Just a hint of see-through — enough that the tabs (and the blooming
+     rose) ghost through, not so much the feed text fights them. Blur kept
+     to a whisper for the same reason: heavier glass would erase the
+     flower behind it entirely. */
+  background: color-mix(in srgb, var(--surface) 72%, transparent);
+  backdrop-filter: blur(2px);
 }
+/* Bottom padding sized to the overlay (collapsed header row vs. the full
+   5-row feed) so the last nav items can still scroll fully clear of it. */
+.sidebar__mid:has(.sidebar__live) .sidebar__scroll { padding-bottom: 48px; }
+.sidebar__mid:has(.sidebar__live--open) .sidebar__scroll { padding-bottom: 176px; }
 
 .sidebar__foot {
   padding: var(--sp-3) var(--sp-4);
@@ -1095,7 +1267,8 @@ img { max-width: 100%; display: block; }
    horizontal tile row so `gap` is the only spacing mechanism in play there.  */
 .stat-row > .card + .card,
 .grid-2 > .card + .card,
-.grid-3 > .card + .card { margin-top: 0; }
+.grid-3 > .card + .card,
+.grid-4 > .card + .card { margin-top: 0; }
 
 /* The app's signature motif: a delicate fading rule with a small gold
    diamond mark caught at its center, used everywhere a screen needs a soft
@@ -1163,6 +1336,8 @@ img { max-width: 100%; display: block; }
 .srow__info { flex: 1; min-width: 0; }
 .srow__label { font-weight: 700; font-size: 14.5px; }
 .srow__hint { font-size: 13px; color: var(--muted); margin-top: 3px; line-height: 1.45; }
+.srow__account { display: flex; align-items: center; gap: 6px; }
+.srow__account b { color: var(--ink); }
 .srow__control { flex: none; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .srow__extra { padding-top: var(--sp-4); margin-top: var(--sp-1); border-top: 1px dashed var(--hairline); }
 @media (max-width: 480px) {
@@ -1266,6 +1441,37 @@ img { max-width: 100%; display: block; }
   z-index: 50;
   animation: fade-in 200ms var(--ease);
 }
+/* Tap-to-enlarge for a small reference-photo thumbnail (Shot List) — the
+   34px row thumbnail is only meant as a "yes, a photo's attached" hint, not
+   something to actually make out; this is where you actually look at it.
+   Above .sheet's own z-index (60s) since it can open from within a sheet
+   too (editing a shot), not just the row underneath one. */
+.imglightbox {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  background: var(--scrim);
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  animation: fade-in 200ms var(--ease);
+  cursor: zoom-out;
+}
+.imglightbox img {
+  /* width, not max-width: a reference photo pasted from Google Images etc.
+     is often small at its native resolution (a search-result thumbnail can
+     be a couple hundred px wide) — max-width only ever shrinks, so a small
+     source stayed small no matter how generous the cap was. This scales it
+     UP to fill the lightbox too, letterboxing via object-fit if the aspect
+     ratio doesn't exactly fill both dimensions. */
+  width: min(92vw, 900px);
+  max-height: 85vh;
+  object-fit: contain;
+  background: var(--surface);
+  border-radius: 12px;
+  box-shadow: var(--shadow);
+  cursor: default;
+}
 .sheet {
   position: fixed;
   left: 0; right: 0; bottom: 0;
@@ -1361,6 +1567,22 @@ img { max-width: 100%; display: block; }
 .syncpill--ok .syncpill__dot { background: var(--success); }
 .syncpill--busy .syncpill__dot { background: var(--accent); }
 .syncpill--off .syncpill__dot { background: var(--warn); }
+/* Which Google account is connected — the whole point is staying visible
+   everywhere so someone with several accounts never has to guess at the
+   picker (see sync.ts's rememberAccountEmail). Own weight/color so it
+   reads as a secondary detail, not a duplicate status word; truncates
+   instead of wrapping so a long email can't blow out the mobile header's
+   single-row layout — full value is still in the pill's own title attr. */
+.syncpill__email {
+  font-weight: 600;
+  color: var(--muted);
+  max-width: 150px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.syncpill__email::before { content: "· "; }
+@media (max-width: 480px) { .syncpill__email { max-width: 90px; } }
 
 .demobar, .reconnectbar, .updatebar {
   display: flex;
@@ -1496,6 +1718,7 @@ img { max-width: 100%; display: block; }
 }
 .hub-card:active { transform: scale(0.95); }
 .hub-card__ico {
+  position: relative;
   width: 46px;
   height: 46px;
   border-radius: 14px;
@@ -1506,11 +1729,38 @@ img { max-width: 100%; display: block; }
      light-to-mid in both themes). */
   color: #332639;
 }
+/* Small count badge overlaid on a hub tile's icon (e.g. how many venues are
+   currently being compared) — a notification-badge convention, top-right
+   corner, own border so it reads as a distinct layer over the icon fill
+   rather than a cropped part of it. */
+.hub-card__badge {
+  position: absolute;
+  top: -5px;
+  right: -5px;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 4px;
+  border-radius: var(--r-pill);
+  background: var(--accent);
+  color: #fff;
+  border: 2px solid var(--surface);
+  font-size: 10.5px;
+  font-weight: 800;
+  line-height: 14px;
+  text-align: center;
+}
 .hub-card__label { font-size: 12px; font-weight: 600; }
 .page-title { font-size: 26px; margin-bottom: var(--sp-1); }
 .page-sub { color: var(--muted); font-size: 13.5px; margin-bottom: var(--sp-5); }
 .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: var(--sp-3); }
 .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--sp-3); }
+/* 2x2 on phones (matches .grid-2's proven-narrow shape) so 4 stat tiles
+   don't get crushed at ~390px; a flat 4-across only at the same >=900px
+   desktop breakpoint the rest of the app switches to sidebar layout at. */
+.grid-4 { display: grid; grid-template-columns: 1fr 1fr; gap: var(--sp-3); }
+@media (min-width: 900px) {
+  .grid-4 { grid-template-columns: repeat(4, 1fr); }
+}
 /* Mobile-first: a plain stacked column with the SAME gap the rest of a
    screen's sections use, so there's no seam between "before grid-dash" and
    "inside it". Widens into an actual multi-column grid at desktop — same
@@ -1732,6 +1982,17 @@ img { max-width: 100%; display: block; }
   color: var(--muted);
 }
 .wcd__dayscap em { font-style: italic; color: var(--accent-text); }
+/* The place, under the when — set by Venue Comparison's "mark winner" (or
+   typed on the Wedding profile). Smaller sibling of .wcd__dayscap, same
+   accent-italic "at" flourish as "&"/"I do". */
+.wcd__venue {
+  margin: 6px 0 0;
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: clamp(15px, 3.5vw, 19px);
+  color: var(--ink);
+}
+.wcd__venue em { font-style: italic; font-weight: 500; color: var(--accent-text); }
 /* ---- the journey wire ---- */
 .wcd__wire {
   position: relative;
@@ -2136,11 +2397,22 @@ img { max-width: 100%; display: block; }
 .cal-layout { display: grid; grid-template-columns: 1fr 272px; gap: var(--sp-4); align-items: start; }
 @media (max-width: 980px) { .cal-layout { grid-template-columns: 1fr; } }
 .rail { display: flex; flex-direction: column; gap: var(--sp-4); }
-.month-stats { display: flex; border: 1px solid var(--hairline); border-radius: var(--r-input); overflow: hidden; }
-.mstat { flex: 1; padding: 10px 8px; text-align: center; }
-.mstat + .mstat { border-left: 1px solid var(--hairline); }
-.mstat__v { font-family: var(--font-display); font-size: 22px; font-weight: 600; }
-.mstat__k { font-size: 11px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); margin-top: 1px; }
+/* A stacked list (label left, value right), not side-by-side tiles — narrow
+   columns kept losing this fight at every width tried (a 1x4 strip clipped,
+   a 1x3 strip fragmented "appointments" mid-word). A full-width row per
+   stat gives every label all the room it could need, at any viewport, with
+   nothing to wrap or break. */
+.month-stats { display: flex; flex-direction: column; border: 1px solid var(--hairline); border-radius: var(--r-input); overflow: hidden; }
+.mstat-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 9px 12px;
+}
+.mstat-row + .mstat-row { border-top: 1px solid var(--hairline); }
+.mstat-row__label { font-size: 12.5px; font-weight: 600; color: var(--muted); }
+.mstat-row__value { font-family: var(--font-display); font-size: 18px; font-weight: 700; }
 .agenda__row { display: flex; align-items: center; gap: 11px; padding: 10.5px 0; border-bottom: 1px solid var(--hairline); }
 .agenda__row:last-child { border-bottom: none; padding-bottom: 2px; }
 .agenda__row--past { opacity: 0.55; }
@@ -2196,7 +2468,27 @@ img { max-width: 100%; display: block; }
    ink-box/gold-today dark variants died with the ledger-table look. */
 
 /* ---------- priority / status swatches used across list rows ---------- */
-.dotchip { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 700; }
+/* Also used on <a> (tel:/website links) and <button> (copy email) — the
+   reset properties are no-ops on the plain, non-interactive <span> usages
+   (status/rating chips etc.) and exactly what's needed to make the
+   interactive ones stop looking like a browser-default link or button and
+   just look like every other dotchip. Deliberately NOT setting cursor here
+   — a <span> dotchip isn't clickable and must keep the default cursor;
+   <a>/<button> already get a pointer for free (global `button{}` rule /
+   the browser's own UA style for links), no override needed either way. */
+.dotchip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 700;
+  color: inherit;
+  text-decoration: none;
+  background: none;
+  border: none;
+  padding: 0;
+  font-family: inherit;
+}
 .dotchip__dot { width: 8px; height: 8px; border-radius: 50%; flex: none; }
 
 /* ---------- upcoming lists (Dashboard's "Upcoming events"/"Upcoming tasks") ----------
@@ -2462,6 +2754,22 @@ img { max-width: 100%; display: block; }
   border-bottom: 1px solid var(--hairline);
 }
 .task:last-child { border-bottom: none; }
+/* Vendors' star-rating watermark (see VendorRow in VendorsScreen.tsx) — an
+   extra modifier class alongside .task, not a change to .task itself, so
+   every OTHER screen sharing this same row (Tasks, Guests, ...) is
+   untouched. isolation:isolate + the icon's own z-index:-1 is the same
+   "paint behind ordinary siblings" trick .cornerdecor uses: no need to
+   raise .task__body/the price span above it, they already win by default. */
+.vendorrow { position: relative; isolation: isolate; overflow: hidden; }
+.vendorrow__starmark {
+  position: absolute;
+  right: -8px;
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: -1;
+  pointer-events: none;
+  color: var(--warn);
+}
 /* Both Tasks' triage groups (.taskgroup__card) and Guests' per-table/
    unseated rows (.tablegroup__rows) are built from this same .task row —
    below this width they're a single stacked list (the reference-mockup
@@ -2501,7 +2809,11 @@ img { max-width: 100%; display: block; }
 .task__title { font-size: 15px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .task__meta { display: flex; align-items: center; gap: 10px; margin-top: 4px; flex-wrap: wrap; }
 .task__assignee { display: flex; align-items: center; gap: 8px; flex: none; min-width: 150px; }
-.task__assignee span { font-size: 12.5px; color: var(--ink); white-space: nowrap; }
+/* Targets the name text only, not the .avatar span next to it — a bare
+   "span" selector here was matching both (both are plain spans under
+   .task__assignee), which overrode .avatar's own white text with this
+   dark ink color, right on top of its dark-to-mid gradient. */
+.task__assignee-name { font-size: 12.5px; color: var(--ink); white-space: nowrap; }
 @media (max-width: 900px) { .task__assignee { display: none; } }
 .taskdue {
   flex: none;
@@ -2610,6 +2922,79 @@ img { max-width: 100%; display: block; }
    2-digit font-size crowd right up against a 32px circle's edge —
    shrink just those instead of shrinking every seat's number. */
 .seat--wide { font-size: 10px; letter-spacing: -0.02em; }
+/* A guest who's actually checked in shouldn't still show their normal
+   per-guest hash color (SeatingScreen's hashColor) — that palette exists to
+   tell seats apart while people are still arriving, not to keep celebrating
+   who showed up once they have. A fixed dark fill, same "why fixed, not a
+   theme var" reasoning as .seat's own text color above, reads as "here" at
+   a glance and looks the same in both themes. Wins over .seat--filled's
+   hash background because SeatingScreen leaves that inline style unset
+   whenever this class is applied (see the seat button's style prop). */
+.seat--arrived { background: #332639; color: #f2e8db; }
+/* A thin rainbow border marking a guest who gave a gift (a Purchased
+   Registry item or a logged GiftReceived — see guestGaveGift), independent
+   of arrived status: this needs to look right whether the seat's own fill
+   is still the normal per-guest hash color OR has gone black (.seat--arrived
+   above), and the hash color is set as an INLINE style (SeatingScreen), so
+   a background-layered border here would just get clobbered by it.
+   Instead: a plain filled circle, masked down to a thin outer ring, so the
+   center is fully transparent and the seat's own fill/content shows through
+   regardless of paint order. (First attempt used a z-index:-1 ::before to
+   sit "behind" the seat's own background — confirmed live that a negative
+   z-index child of an element that establishes its own stacking context
+   paints ABOVE that element's background, not below it, so the ring
+   covered the whole face instead of framing it. A masked ring sidesteps
+   the whole stacking question: there's nothing opaque in the middle to be
+   mis-ordered against. No position: relative needed here — .seat itself is
+   already position: absolute (that's load-bearing: it's what puts every
+   seat at its computed left/top ring position around the table), which is
+   just as valid a containing block for this pseudo-element as relative
+   would be. Redeclaring position on .seat--gifted at all, even to the
+   "reasonable"-looking relative, silently overrides that absolute (same
+   specificity, later in the cascade) and knocks every gifted seat out of
+   its ring position entirely — confirmed live, not a hypothetical. */
+.seat--gifted::after {
+  content: "";
+  position: absolute;
+  inset: -2px;
+  border-radius: 50%;
+  background: conic-gradient(red, orange, yellow, green, blue, indigo, violet, red);
+  -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 2px), #000 calc(100% - 2px));
+  mask: radial-gradient(farthest-side, transparent calc(100% - 2px), #000 calc(100% - 2px));
+  animation: seat-rainbow-spin 3s linear infinite;
+  pointer-events: none;
+}
+@keyframes seat-rainbow-spin {
+  to { filter: hue-rotate(360deg); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .seat--gifted::after { animation: none; }
+}
+/* A seat whose guest also gave a gift alternates its number with a gift
+   glyph instead of just sitting there as a number forever — both occupy
+   the same grid cell (the seat is already display:grid; place-items:center)
+   so swapping is a pure opacity crossfade, no layout shift. */
+.seat__num, .seat__gifticon {
+  grid-area: 1 / 1;
+  display: grid;
+  place-items: center;
+}
+.seat__num { animation: seat-gift-cycle-num 5s ease-in-out infinite; }
+.seat__gifticon { animation: seat-gift-cycle-icon 5s ease-in-out infinite; }
+@keyframes seat-gift-cycle-num {
+  0%, 35% { opacity: 1; }
+  50%, 85% { opacity: 0; }
+  100% { opacity: 1; }
+}
+@keyframes seat-gift-cycle-icon {
+  0%, 35% { opacity: 0; }
+  50%, 85% { opacity: 1; }
+  100% { opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .seat__num { animation: none; opacity: 1; }
+  .seat__gifticon { animation: none; opacity: 0; }
+}
 
 /* ---- hover-only seat/table detail (desktop pointers only) ----
    Gated behind (hover)+(pointer: fine) so touch devices never get a
@@ -2733,6 +3118,11 @@ img { max-width: 100%; display: block; }
 }
 .csvpreview__row:last-child { border-bottom: none; }
 .csvpreview__more { font-size: 12px; color: var(--muted); padding: 7px 0; }
+.csvexample { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+.csvexample th, .csvexample td { border: 1px solid var(--hairline); padding: 6px 10px; text-align: left; white-space: nowrap; }
+.csvexample th { background: var(--surface-2); font-weight: 700; color: var(--muted); text-transform: uppercase; font-size: 11px; letter-spacing: 0.03em; }
+.csvtextblock { border: 1px solid var(--hairline); border-radius: var(--r-input); background: var(--surface-2); max-height: 160px; overflow: auto; }
+.csvtextblock pre { margin: 0; padding: 10px 12px; font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; font-size: 11.5px; line-height: 1.5; white-space: pre; }
 
 /* A venue landmark (Dance Floor, DJ Booth, Bar, ...) on the Seating canvas —
    deliberately smaller and un-shadowed compared to .seatroom so a floor plan
@@ -2838,6 +3228,18 @@ img { max-width: 100%; display: block; }
 .tablegroup--unseated { border: 1.5px dashed var(--hairline); box-shadow: none; }
 .tablegroup--unseated .tablegroup__head { background: none; }
 .tablegroup--unseated .tablegroup__time { color: var(--warn); background: var(--warn-soft); }
+/* Same left-accent-bar language as Tasks' .taskgroup__card--hot (urgent,
+   var(--alert)) but for the opposite signal — room at a table is a good
+   thing, not something wrong — so it borrows the technique, not the color.
+   Lets a guest scan a long, mostly-collapsed table list and immediately see
+   which cards have room without opening any of them. */
+.tablegroup--open { border-left: 4px solid var(--success); border-radius: 18px var(--r-card) var(--r-card) 18px; }
+.tablegroup__openbadge { font-size: 11.5px; font-weight: 650; color: var(--success); background: var(--success-soft); padding: 4px 11px; border-radius: var(--r-pill); white-space: nowrap; }
+/* Groups everything after the seat count (tag chips, the open-seat badge,
+   the chevron) into one right-pinned cluster — a single margin-left:auto on
+   the wrapper instead of juggling it on whichever of those elements happens
+   to render first. */
+.tablegroup__trailing { display: flex; align-items: center; gap: 8px; margin-left: auto; flex-wrap: wrap; }
 
 .guestfoot { display: flex; align-items: center; gap: 14px; background: var(--surface-2); border: 1px solid var(--hairline); border-radius: var(--r-input); padding: 12px 18px; margin-bottom: var(--sp-5); }
 .guestfoot__txt { font-size: 13px; color: var(--muted); }
@@ -2936,21 +3338,48 @@ img { max-width: 100%; display: block; }
   padding: var(--sp-4);
   animation: sheet-in 280ms var(--ease);
 }
-.tour__dots { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: var(--sp-3); }
-.tour__dot { width: 6px; height: 6px; border-radius: 50%; background: var(--hairline); }
-.tour__dot--on { background: var(--accent); width: 16px; border-radius: 3px; }
+.tour__dots { display: flex; flex-wrap: wrap; gap: 7px; margin-bottom: var(--sp-3); }
+/* A round dot per step, always — the active one used to stretch into a
+   16px/3px-radius bar, which at that size reads as a short horizontal dash
+   next to the round ones, not a bigger dot (reported live: "I still see
+   dashes in the tour coach"). Staying circular and just scaling up +
+   switching color is the same "which step am I on" signal without the
+   dash illusion. transform (not width/height) so the dot grows from its
+   own center instead of shifting the row's flex layout. */
+.tour__dot { width: 6px; height: 6px; border-radius: 50%; background: var(--hairline); transition: transform 150ms var(--ease), background-color 150ms var(--ease); }
+.tour__dot--on { background: var(--accent); transform: scale(1.6); }
 .tour__title { font-family: var(--font-display); font-size: 17px; font-weight: 700; margin-bottom: 4px; }
 .tour__body { font-size: 14px; color: var(--muted); margin: 0 0 var(--sp-4); line-height: 1.45; }
+/* A proper grip-dots glyph (IconGrip), not a flat drawn bar — a lone bar
+   had no precedent anywhere else in the app as a control (BottomSheet has
+   no equivalent handle), so it read as a stray dash rather than something
+   grabbable. Now a real <button>, too: the old plain <div> with pointer
+   handlers was invisible to keyboard/screen-reader users despite its
+   title/aria-label — a button is focusable and announced by construction.
+   color: var(--muted), NOT --hairline: --hairline is a 1px-border tone,
+   fine as a filled bar's background but reduces a thin-stroked SVG icon to
+   near-invisible against --surface (confirmed live: "what happened to the
+   coach tour button, it has disappeared" — it was still there, just
+   effectively unrenderable at that contrast). --muted is the token this
+   app guarantees stays legible for exactly this kind of secondary-but-
+   real content. */
 .tour__grip {
-  width: 40px;
-  height: 5px;
-  border-radius: 999px;
-  background: var(--hairline);
-  margin: -2px auto 10px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 20px;
+  margin: -4px 0 4px;
+  border: none;
+  background: none;
+  padding: 0;
+  color: var(--muted);
   cursor: grab;
   touch-action: none;
 }
-.tour__grip:active { cursor: grabbing; background: var(--muted); }
+.tour__grip:hover, .tour__grip:active { color: var(--ink); }
+.tour__grip:active { cursor: grabbing; }
+.tour__demo { margin: 0 0 var(--sp-4); }
 .tour__actions { display: flex; justify-content: space-between; align-items: center; gap: var(--sp-3); }
 .tour__actions-right { display: flex; align-items: center; gap: var(--sp-3); }
 .tour__actions .btn { width: auto; padding: 10px 20px; }
@@ -3022,7 +3451,6 @@ img { max-width: 100%; display: block; }
 @media (max-width: 640px) {
   .app--dashboard .app__main .dashv2-header__banner { display: none; }
 }
-.tour-btn svg { display: none; }
 
 /* ---- "Last Dance" theme pass, promoted app-wide ----
    Piloted Dashboard-only as "Dashboard v2", then promoted here: the
@@ -3075,6 +3503,40 @@ img { max-width: 100%; display: block; }
    or not the tile itself is boxed. */
 .stat .k { text-transform: uppercase; letter-spacing: 0.05em; font-size: 11.5px; font-weight: 600; color: var(--muted); }
 .stat .v { font-family: var(--font-display); font-size: 22px; font-weight: 700; font-variant-numeric: tabular-nums; }
+/* Occasion watermark on a stat tile — the qualifier (Reception/Rehearsal)
+   stamped faintly across the tile's lower-right instead of spelled out in
+   the label, so "Open seats (Reception)" becomes just "Open seats" without
+   losing the which-chart context. Screen readers get it as sr-only text in
+   the label instead (see GuestsScreen). */
+/* The tile sizes itself from its REAL text only (label/value) — the
+   watermark must never add width or force a min-width (owner's ask). So
+   the word instead scales itself down to whatever width the tile ends up
+   with: .stat__wmbox is an absolutely-positioned inline-size container
+   (abs positioning means its containment can't feed back into the tile's
+   own intrinsic width), and the word inside is sized in cqw so 9 tracked
+   uppercase glyphs (~7.6em) always fit inside 100cqw minus the edge
+   offsets. overflow:hidden stays purely as a backstop. */
+.stat--wm { position: relative; overflow: hidden; }
+.stat__wmbox {
+  position: absolute;
+  inset: 0;
+  container-type: inline-size;
+  pointer-events: none;
+}
+.stat__wm {
+  position: absolute;
+  right: 10px;
+  bottom: 8px;
+  font-size: clamp(9px, 11.5cqw, 18px);
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--ink);
+  opacity: 0.08;
+  pointer-events: none;
+  user-select: none;
+  white-space: nowrap;
+}
 /* The hero-moment glow: opt-in via `stat--accent`/`stat--highlight` on
    any grid tile on any screen, not just the Dashboard's countdown tile. */
 .stat-row > .stat--accent,
@@ -3249,6 +3711,31 @@ img { max-width: 100%; display: block; }
 .app--dashboard .app__main .dashv2-row3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: var(--sp-4); }
 .app--dashboard .app__main .dashv2-row4 { display: grid; grid-template-columns: 1.4fr 1fr; gap: var(--sp-4); }
 .app--dashboard .app__main .dashv2-subhead { margin-top: var(--sp-5); }
+/* The Dashboard's "your winning venue, ready to copy" callout — sits above
+   the venue comparison list, only rendered once a venue is actually marked
+   winner (see DashboardScreen's winnerVenue). Same accent-soft language as
+   the "Winner" pill on Venue Comparison's own cards, so it reads as the
+   same concept surfaced a second place, not a new one. */
+.dashv2-venuewinner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 10px;
+  padding: 12px 14px;
+  border-radius: var(--r-input);
+  background: var(--accent-soft);
+  border: 1px solid color-mix(in srgb, var(--accent) 25%, transparent);
+}
+.dashv2-venuewinner__body { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.dashv2-venuewinner__name { font-weight: 700; color: var(--accent-text); }
+.dashv2-venuewinner__address {
+  font-size: 12.5px;
+  color: var(--ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 
 /* ---- segmented bar + percentage legend (spending by category, RSVPs) ----
    .chart-statusbar__track's own base rule (pill-shaped, see above) is

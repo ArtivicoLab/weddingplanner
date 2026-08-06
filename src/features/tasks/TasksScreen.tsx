@@ -305,7 +305,7 @@ function TaskRow({
       {task.assignedTo && (
         <span className="task__assignee">
           <span className="avatar" style={{ width: 24, height: 24, fontSize: 9.5 }}>{initials(task.assignedTo)}</span>
-          <span>{task.assignedTo}</span>
+          <span className="task__assignee-name">{task.assignedTo}</span>
         </span>
       )}
       <span className={`taskdue taskdue--${variant}`}>{task.dueDate ? dueLabel(task.dueDate, today) : "No due date"}</span>

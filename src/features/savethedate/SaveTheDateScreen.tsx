@@ -6,6 +6,7 @@
 // progress, read-only except for the "Fill in the Wedding profile" link.
 import { useMemo } from "react";
 import { EmptyState } from "../../components/EmptyState";
+import { PageTourButton } from "../../components/PageTourButton";
 import { ProgressRing } from "../../components/ProgressRing";
 import { IconSaveTheDate, IconWedding } from "../../components/icons";
 import { useSettings } from "../../stores/useSettings";
@@ -37,6 +38,7 @@ export function SaveTheDateScreen() {
           <h1 className="page-title" style={{ marginBottom: 4 }}>Save the Date</h1>
           <p className="page-sub" style={{ marginBottom: 0 }}>Preview card styles, and track who's gotten theirs.</p>
         </div>
+        <PageTourButton />
       </div>
 
       {!hasDate ? (

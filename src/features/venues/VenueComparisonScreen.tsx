@@ -5,7 +5,8 @@
 import { useMemo, useState } from "react";
 import { EmptyState } from "../../components/EmptyState";
 import { PageTourButton } from "../../components/PageTourButton";
-import { IconVenue, IconPlus, IconMail, IconPhone, IconWebsite, IconWinner, IconGuests } from "../../components/icons";
+import { ContactChips } from "../../components/ContactChips";
+import { IconVenue, IconPlus, IconWinner, IconGuests } from "../../components/icons";
 import { useVenueOptions } from "../../stores/useVenueOptions";
 import { useSettings } from "../../stores/useSettings";
 import { confirmDialog } from "../../stores/useConfirm";
@@ -44,6 +45,20 @@ export function VenueComparisonScreen() {
     }
     updateSettings({ venueName: v.name, venueAddress: v.address });
     show({ message: `${v.name || "This venue"} set as your venue.` });
+  }
+
+  // Mirrors markWinner: only clears the profile fields if they still match
+  // THIS venue — if the couple already changed the venue name/address by
+  // hand since marking it (or another venue was marked winner after this
+  // one, which already overwrote them), removing this stale winner has
+  // nothing to clear and must not clobber whatever's there now.
+  function unmarkWinner(v: VenueOption) {
+    update(v.id, { isWinner: false });
+    const s = useSettings.getState();
+    if (s.venueName === v.name && s.venueAddress === v.address) {
+      updateSettings({ venueName: "", venueAddress: "" });
+    }
+    show({ message: `${v.name || "This venue"} is no longer your winner.` });
   }
 
   async function handleRemove(v: VenueOption) {
@@ -137,13 +152,7 @@ export function VenueComparisonScreen() {
                     {v.exclusiveUse && <span className="dotchip">Exclusive use</span>}
                   </div>
                   <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginBottom: 10 }}>
-                    {v.phone && <span className="dotchip"><IconPhone size={11} /> {v.phone}</span>}
-                    {v.email && <span className="dotchip"><IconMail size={11} /> {v.email}</span>}
-                    {v.website && (
-                      <a className="dotchip" href={v.website} target="_blank" rel="noreferrer">
-                        <IconWebsite size={11} /> Website
-                      </a>
-                    )}
+                    <ContactChips phone={v.phone} email={v.email} website={v.website} />
                   </div>
                   <div className="love-divider" style={{ margin: "8px 0" }} />
                   <div className="spread">
@@ -151,7 +160,11 @@ export function VenueComparisonScreen() {
                     <span style={{ fontWeight: 800, fontFamily: "var(--font-display)" }}>{money(total, currency)}</span>
                   </div>
                   <div style={{ display: "flex", gap: 8, marginTop: 12, flexWrap: "wrap" }}>
-                    {!v.isWinner && (
+                    {v.isWinner ? (
+                      <button className="btn btn--ghost btn--auto" onClick={() => unmarkWinner(v)}>
+                        <IconWinner size={14} /> Remove winner
+                      </button>
+                    ) : (
                       <button className="btn btn--primary btn--auto" onClick={() => markWinner(v)}>
                         <IconWinner size={14} /> Mark as winner
                       </button>

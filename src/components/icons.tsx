@@ -29,6 +29,7 @@ import {
   Lock,
   LockOpen,
   Repeat,
+  ArrowLeftRight,
   MapPin,
   Users,
   Users2,
@@ -94,6 +95,13 @@ import {
   Bath,
   Plug,
   Upload,
+  Copy,
+  GripHorizontal,
+  ExternalLink,
+  Download,
+  Printer,
+  FileText,
+  ClipboardPaste,
   type LucideIcon,
 } from "lucide-react";
 
@@ -120,6 +128,13 @@ export const IconCompass = Compass;
 export const IconTag = Tag;
 export const IconTrash = Trash2;
 export const IconUpload = Upload;
+export const IconCopy = Copy;
+export const IconDownload = Download;
+export const IconPrint = Printer;
+export const IconFileText = FileText;
+export const IconPaste = ClipboardPaste;
+export const IconExternalLink = ExternalLink;
+export const IconGrip = GripHorizontal;
 export const IconEdit = Pencil;
 export const IconArrowRight = ArrowRight;
 export const IconSun = Sun;
@@ -136,6 +151,7 @@ export const IconClipboard = ClipboardList;
 export const IconFilter = Filter;
 export const IconSeat = Armchair;
 export const IconMove = Move;
+export const IconSwap = ArrowLeftRight;
 // Deliberately not a literal heart — see CLAUDE.md's Design section ("no
 // literal hearts anywhere in the UI", inherited unchanged from TrackerF).
 export const IconWedding = Sparkles;
@@ -148,6 +164,7 @@ export const IconMail = Mail;
 export const IconWebsite = Globe;
 export const IconWinner = Crown;
 export const IconRegistry = Gift;
+export const IconGiftGiven = Gift;
 export const IconPartyGifts = Package;
 export const IconStationery = Scroll;
 export const IconSaveTheDate = Send;

@@ -5,6 +5,7 @@
 import { navigate } from "../../router";
 import { NAV, TAB_BAR_ROUTES, SETTINGS_ITEM } from "../../nav";
 import { IconChevron, IconWedding } from "../../components/icons";
+import { useVenueOptions } from "../../stores/useVenueOptions";
 
 const ACCOUNT = [
   { route: "settings" as const, label: SETTINGS_ITEM.label, Icon: SETTINGS_ITEM.Icon },
@@ -12,6 +13,7 @@ const ACCOUNT = [
 ];
 
 export function MoreScreen() {
+  const venueCount = useVenueOptions((s) => s.items.length);
   const groups = NAV.map((group) => ({
     ...group,
     items: group.items.filter((i) => !TAB_BAR_ROUTES.includes(i.route)),
@@ -30,6 +32,11 @@ export function MoreScreen() {
               <button key={route} className="hub-card" onClick={() => navigate(route)}>
                 <span className="hub-card__ico" style={{ background: color }}>
                   <Icon size={22} />
+                  {route === "venues" && venueCount > 0 && (
+                    <span className="hub-card__badge" title={`${venueCount} venue${venueCount === 1 ? "" : "s"} being compared`}>
+                      {venueCount}
+                    </span>
+                  )}
                 </span>
                 <span className="hub-card__label">{label}</span>
               </button>

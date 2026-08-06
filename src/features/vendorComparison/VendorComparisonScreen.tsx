@@ -7,18 +7,19 @@
 import { useMemo, useState } from "react";
 import { EmptyState } from "../../components/EmptyState";
 import { PageTourButton } from "../../components/PageTourButton";
-import { IconVendorComparison, IconPlus, IconWinner, IconStar } from "../../components/icons";
+import { IconVendorComparison, IconPlus, IconWinner, IconStar, IconEdit, IconTrash } from "../../components/icons";
 import { useVendorCandidates } from "../../stores/useVendorCandidates";
 import { useVendors } from "../../stores/useVendors";
 import { useToast } from "../../stores/useToast";
+import { confirmDialog } from "../../stores/useConfirm";
 import { onActivateKey } from "../../lib/a11y";
 import { money } from "../../lib/ui";
 import type { VendorCandidate } from "../../lib/types";
 import { VendorCandidateSheet } from "./VendorCandidateSheet";
 
 export function VendorComparisonScreen() {
-  const { items: candidates, update } = useVendorCandidates();
-  const { items: vendors, add: addVendor } = useVendors();
+  const { items: candidates, update, remove: removeCandidate } = useVendorCandidates();
+  const { items: vendors, add: addVendor, remove: removeVendor } = useVendors();
   const { show } = useToast();
 
   const [sheetOpen, setSheetOpen] = useState(false);
@@ -43,29 +44,64 @@ export function VendorComparisonScreen() {
     setSheetOpen(true);
   }
 
-  function markWinner(candidate: VendorCandidate) {
+  async function markWinner(candidate: VendorCandidate) {
     const siblings = candidates.filter((c) => c.category === candidate.category);
     for (const s of siblings) {
       if (s.id !== candidate.id && s.isWinner) update(s.id, { isWinner: false });
     }
     update(candidate.id, { isWinner: true });
 
-    const alreadyAVendor = vendors.some(
+    if (!candidate.name.trim()) {
+      show({ message: "Marked as winner" });
+      return;
+    }
+
+    const sameVendor = vendors.find(
       (v) => v.category === candidate.category && v.name.trim().toLowerCase() === candidate.name.trim().toLowerCase()
     );
-    if (!alreadyAVendor && candidate.name.trim()) {
-      addVendor({
-        category: candidate.category,
-        name: candidate.name,
-        phone: candidate.phone,
-        email: candidate.email,
-        website: candidate.website,
-        cost: candidate.cost,
-      });
-      show({ message: `${candidate.name} added to Vendors` });
-    } else {
-      show({ message: `Marked ${candidate.name || "candidate"} as winner` });
+    if (sameVendor) {
+      show({ message: `Marked ${candidate.name} as winner` });
+      return;
     }
+
+    // A DIFFERENT vendor already sits in this exact category — silently
+    // adding another used to leave two vendors for one service with no way
+    // to tell which one's real. Ask instead: swap the old one out (deletes
+    // it, since a fresh business showing up as e.g. still "Booked" with the
+    // old one's deposit paid would be actively misleading), or deliberately
+    // keep both — either way it's now a choice, not a surprise.
+    const existingInCategory = vendors.find((v) => v.category === candidate.category);
+    if (existingInCategory) {
+      const replace = await confirmDialog({
+        title: `Replace ${existingInCategory.name || "your current vendor"}?`,
+        message: `You're already tracking ${existingInCategory.name || "a vendor"} for ${candidate.category || "this category"}. Replace them with ${candidate.name} on your Vendors list, or keep both?`,
+        confirmLabel: "Replace",
+        cancelLabel: "Keep both",
+      });
+      if (replace) removeVendor(existingInCategory.id);
+    }
+
+    addVendor({
+      category: candidate.category,
+      name: candidate.name,
+      phone: candidate.phone,
+      email: candidate.email,
+      website: candidate.website,
+      cost: candidate.cost,
+    });
+    show({ message: `${candidate.name} added to Vendors` });
+  }
+
+  async function handleRemove(candidate: VendorCandidate) {
+    const ok = await confirmDialog({
+      title: `Remove ${candidate.name || "this candidate"}?`,
+      message: "This can't be undone.",
+      confirmLabel: "Remove",
+      danger: true,
+    });
+    if (!ok) return;
+    removeCandidate(candidate.id);
+    show({ message: "Candidate removed" });
   }
 
   return (
@@ -140,12 +176,37 @@ export function VendorComparisonScreen() {
                           data-tour="vendorcomparison-winner"
                           onClick={(e) => {
                             e.stopPropagation();
-                            markWinner(c);
+                            void markWinner(c);
                           }}
                         >
                           Mark winner
                         </button>
                       )}
+                      {/* Explicit Edit/Delete, not just a tappable row —
+                          deleting used to mean opening the sheet first to
+                          find "Remove Candidate" buried at the bottom. Both
+                          stop propagation so they don't also fire the row's
+                          own onClick underneath them. */}
+                      <button
+                        className="icon-btn"
+                        aria-label={`Edit ${c.name || "candidate"}`}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          openEdit(c.id);
+                        }}
+                      >
+                        <IconEdit size={15} />
+                      </button>
+                      <button
+                        className="icon-btn"
+                        aria-label={`Remove ${c.name || "candidate"}`}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          void handleRemove(c);
+                        }}
+                      >
+                        <IconTrash size={15} />
+                      </button>
                     </div>
                   ))}
                 </div>

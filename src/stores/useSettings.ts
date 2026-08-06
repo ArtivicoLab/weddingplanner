@@ -47,6 +47,7 @@ const DEFAULTS: Settings = {
   partyRoles: [...DEFAULT_PARTY_ROLES],
   accessCode: "",
   activated: false,
+  googleAccountEmail: "",
 };
 
 interface SettingsState extends Settings {
@@ -129,5 +130,6 @@ function pickSettings(s: Settings): Settings {
     partyRoles: s.partyRoles,
     accessCode: s.accessCode,
     activated: s.activated,
+    googleAccountEmail: s.googleAccountEmail,
   };
 }

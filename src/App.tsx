@@ -3,6 +3,7 @@ import { useRoute } from "./router";
 import { Header } from "./components/Header";
 import { CornerDecor } from "./components/CornerDecor";
 import { PetalFall } from "./components/PetalFall";
+import { BloomingFlower } from "./components/BloomingFlower";
 import { LiveTicker } from "./components/LiveTicker";
 import { TabBar } from "./components/TabBar";
 import { Sidebar } from "./components/Sidebar";
@@ -82,6 +83,9 @@ export default function App() {
           this layer (z-index:1), so the petals must be its sibling to stay
           behind every card and every line of text. */}
       <PetalFall />
+      {/* Same sibling-of-.app__col reasoning as PetalFall: the big blooming
+          rose is a fixed backdrop the content column must sit above. */}
+      <BloomingFlower className="app__bloom" />
       <Sidebar active={route} />
       <div className="app__col">
         <Header />

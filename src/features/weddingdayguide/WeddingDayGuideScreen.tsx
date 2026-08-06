@@ -4,6 +4,7 @@
 // (Wedding profile, Vendors, Wedding Party, Itinerary & Activities, Seating).
 import { useMemo, useState } from "react";
 import { EmptyState } from "../../components/EmptyState";
+import { PageTourButton } from "../../components/PageTourButton";
 import {
   IconWeddingDayGuide,
   IconClipboard,
@@ -121,9 +122,12 @@ export function WeddingDayGuideScreen() {
           <h1 className="page-title" style={{ marginBottom: 4 }}>Wedding Day Guide</h1>
           <p className="page-sub" style={{ marginBottom: 0 }}>A compiled, printable summary of the day — couple, contacts, wedding party, aisle order.</p>
         </div>
-        <button className="btn btn--primary btn--auto" data-tour="guide-print" onClick={() => window.print()}>
-          <IconClipboard size={16} /> Print
-        </button>
+        <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+          <PageTourButton />
+          <button className="btn btn--primary btn--auto" data-tour="guide-print" onClick={() => window.print()}>
+            <IconClipboard size={16} /> Print
+          </button>
+        </div>
       </div>
 
       {!hasAnyContent ? (

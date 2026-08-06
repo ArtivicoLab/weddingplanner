@@ -15,6 +15,7 @@ import { useCalendarEntries } from "../../stores/useCalendarEntries";
 import { useContributors } from "../../stores/useContributors";
 import { useOccasionProfiles } from "../../stores/useOccasionProfiles";
 import { useStationery } from "../../stores/useStationery";
+import { useVenueOptions } from "../../stores/useVenueOptions";
 import { useSettings } from "../../stores/useSettings";
 import { OCCASION_LABEL, TASK_STATUSES, VENDOR_STATUSES } from "../../lib/types";
 import { CountUp } from "../../components/CountUp";
@@ -38,6 +39,9 @@ import {
   categoryColor,
   money,
   pct,
+  totalVendorPaid,
+  totalContributed,
+  venueOptionTotal,
   PRIORITY_COLOR,
   TASK_STATUS_LABEL,
   TASK_STATUS_COLOR,
@@ -47,7 +51,8 @@ import {
   RSVP_COLOR,
 } from "../../lib/ui";
 import { navigate, type Route } from "../../router";
-import { IconBell, IconDollar, IconGuests, IconWedding } from "../../components/icons";
+import { IconBell, IconCopy, IconDollar, IconGuests, IconVenue, IconWedding } from "../../components/icons";
+import { useToast } from "../../stores/useToast";
 
 function StatTile({
   label,
@@ -179,7 +184,9 @@ export function DashboardScreen() {
   const { items: contributors } = useContributors();
   const { items: occasionProfiles } = useOccasionProfiles();
   const { items: stationeryItems } = useStationery();
-  const { currency, weekStart, partner1Name, partner2Name, weddingDate, weddingTime, proposalDate, totalBudget } = useSettings();
+  const { items: venueOptions } = useVenueOptions();
+  const { currency, weekStart, partner1Name, partner2Name, weddingDate, weddingTime, proposalDate, venueName, totalBudget } = useSettings();
+  const { show: showToast } = useToast();
 
   const today = todayISO();
   const hasWeddingDate = !!weddingDate && isValidISO(weddingDate);
@@ -191,13 +198,27 @@ export function DashboardScreen() {
   const completeTasks = activeTasks.filter((t) => t.status === "Complete");
   const checklistPct = activeTasks.length ? pct(completeTasks.length, activeTasks.length) : 0;
 
-  const totalSpent = expenses.reduce((a, x) => a + (x.amount || 0), 0);
+  // Includes vendor payments, not just the expense log — see
+  // totalVendorPaid's own doc comment for why a vendor's already-paid
+  // amount has to land somewhere in this total (it previously showed up
+  // nowhere: not here, and excluded from vendorOwed below by construction).
+  const totalSpent = expenses.reduce((a, x) => a + (x.amount || 0), 0) + totalVendorPaid(vendors);
+  // Contributors' pledges are a real addition to totalBudget, same
+  // relationship as the Budget screen's own totalAvailable — see
+  // totalContributed's doc comment. Computed early so it's available to
+  // both the "over budget" attention row and the budget-health bar below.
+  const pledged = totalContributed(contributors);
+  const totalAvailable = totalBudget + pledged;
 
   const rsvpYes = guests.filter((g) => g.rsvp === "Yes").length;
 
   const coupleLabel = partner1Name || partner2Name ? `${partner1Name || "Partner 1"} & ${partner2Name || "Partner 2"}` : "";
 
-  // ---- month calendar: dots for task due dates + a distinct wedding-day marker ----
+  // ---- month calendar: dots for task due dates + appointments + a distinct
+  // wedding-day marker. Same APPOINTMENT_DOT_COLOR value as the full
+  // Calendar screen's own (unexported) constant — not worth sharing a
+  // module for one color string used in two places. ----
+  const APPOINTMENT_DOT_COLOR = "var(--accent-2)";
   const grid = monthGridISO(today, weekStart);
   const weekdayHeaders = grid.slice(0, 7).map(weekdayShort);
   const tasksByDueDate = new Map<string, typeof tasks>();
@@ -205,6 +226,12 @@ export function DashboardScreen() {
     if (!t.dueDate || t.status === "Cancelled") continue;
     if (!tasksByDueDate.has(t.dueDate)) tasksByDueDate.set(t.dueDate, []);
     tasksByDueDate.get(t.dueDate)!.push(t);
+  }
+  const appointmentsByDate = new Map<string, typeof appointments>();
+  for (const a of appointments) {
+    if (!a.date) continue;
+    if (!appointmentsByDate.has(a.date)) appointmentsByDate.set(a.date, []);
+    appointmentsByDate.get(a.date)!.push(a);
   }
 
   // ---- charts ----
@@ -235,6 +262,25 @@ export function DashboardScreen() {
     color: RSVP_COLOR[r],
   }));
 
+  // ---- venue comparison: winner first, then cheapest — the screen's own order ----
+  const venueRows = [...venueOptions]
+    .sort((a, b) => (b.isWinner ? 1 : 0) - (a.isWinner ? 1 : 0) || venueOptionTotal(a) - venueOptionTotal(b))
+    .slice(0, 4);
+  const winnerVenue = venueOptions.find((v) => v.isWinner);
+
+  async function copyVenueAddress() {
+    if (!winnerVenue) return;
+    const text = [winnerVenue.name, winnerVenue.address].filter(Boolean).join(", ");
+    try {
+      await navigator.clipboard.writeText(text);
+      showToast({ message: "Copied to clipboard" });
+    } catch {
+      // clipboard permission denied/unavailable (some embedded webviews) —
+      // fail visibly instead of silently doing nothing.
+      showToast({ message: "Couldn't copy — your browser blocked clipboard access." });
+    }
+  }
+
   const vendorsToFollowUp = vendors
     .filter((v) => v.status === "Researching" || v.status === "Contacted")
     .slice(0, 6);
@@ -264,7 +310,10 @@ export function DashboardScreen() {
       s.dueDate < today &&
       !(s.designStatus === "Completed" && (s.printStatus === "Printed" || s.printStatus === "NotNeeded"))
   ).length;
-  const overBudget = totalBudget > 0 && totalSpent > totalBudget;
+  // Measured against totalAvailable (budget + pledges), not the raw
+  // totalBudget, so a couple covering an overage with pledged contributions
+  // doesn't get an alarming "over budget" flag that pledges already resolve.
+  const overBudget = totalAvailable > 0 && totalSpent > totalAvailable;
 
   // Financial/deadline-severity rows (`hot`) get the accent value color;
   // plain pending-count rows stay neutral — matches both mockups exactly.
@@ -273,8 +322,11 @@ export function DashboardScreen() {
       key: "budget",
       hot: true,
       title: "Over budget",
-      sub: `Spent ${money(totalSpent, currency)} of a ${money(totalBudget, currency)} budget`,
-      value: money(totalSpent - totalBudget, currency),
+      sub:
+        pledged > 0
+          ? `Spent ${money(totalSpent, currency)} of ${money(totalAvailable, currency)} available (budget + pledges)`
+          : `Spent ${money(totalSpent, currency)} of a ${money(totalBudget, currency)} budget`,
+      value: money(totalSpent - totalAvailable, currency),
       onClick: () => navigate("budget"),
     },
     overdueTasks > 0 && {
@@ -331,10 +383,12 @@ export function DashboardScreen() {
   ].filter((r): r is AttentionRowData => r !== false);
 
   // ---- budget health: where the money stands, not just what's left ----
-  const pledged = contributors.reduce((a, c) => a + (c.amount || 0), 0);
-  const spentShare = totalBudget > 0 ? Math.min(totalSpent, totalBudget) : totalSpent;
-  const owedShare = totalBudget > 0 ? Math.min(vendorOwed, Math.max(0, totalBudget - spentShare)) : vendorOwed;
-  const leftShare = Math.max(0, totalBudget - spentShare - owedShare);
+  // spentShare/owedShare/leftShare are measured against totalAvailable
+  // (budget + pledges, computed above) so "unallocated" correctly grows
+  // when a contribution comes in instead of silently ignoring it.
+  const spentShare = totalAvailable > 0 ? Math.min(totalSpent, totalAvailable) : totalSpent;
+  const owedShare = totalAvailable > 0 ? Math.min(vendorOwed, Math.max(0, totalAvailable - spentShare)) : vendorOwed;
+  const leftShare = Math.max(0, totalAvailable - spentShare - owedShare);
 
   // ---- guest progress meters ----
   const saveTheDatesSent = guests.filter((g) => g.saveTheDateSent).length;
@@ -435,6 +489,7 @@ export function DashboardScreen() {
               proposalDate={proposalDate}
               partner1Name={partner1Name}
               partner2Name={partner2Name}
+              venueName={venueName}
             />
           </div>
         </div>
@@ -494,14 +549,21 @@ export function DashboardScreen() {
                 const isToday = isTodayISO(iso, today);
                 const isWeddingDay = hasWeddingDate && iso === weddingDate;
                 const dayTasks = tasksByDueDate.get(iso) ?? [];
-                const extra = dayTasks.length - 1;
+                const dayAppts = appointmentsByDate.get(iso) ?? [];
+                // Tasks first, then appointments — same ordering convention
+                // as the full Calendar screen's own merged day list.
+                const dayEvents = [
+                  ...dayTasks.map((t) => ({ color: PRIORITY_COLOR[t.priority], text: t.task || "Untitled task" })),
+                  ...dayAppts.map((a) => ({ color: APPOINTMENT_DOT_COLOR, text: a.title || "Appointment" })),
+                ];
+                const extra = dayEvents.length - 1;
                 return (
                   <button
                     key={iso}
                     type="button"
                     onClick={() => navigate("calendar", { date: iso })}
                     aria-label={`${format(fromISO(iso), "MMMM d")}${
-                      isWeddingDay ? ", wedding day" : dayTasks.length ? `, ${dayTasks.length} task${dayTasks.length === 1 ? "" : "s"} due` : ""
+                      isWeddingDay ? ", wedding day" : dayEvents.length ? `, ${dayEvents.length} item${dayEvents.length === 1 ? "" : "s"}` : ""
                     }`}
                     className={`dashv2-cal__day${isToday || isWeddingDay ? " dashv2-cal__day--today" : ""}${!inMonth ? " dashv2-cal__day--out" : ""}`}
                   >
@@ -512,14 +574,14 @@ export function DashboardScreen() {
                         Wedding day
                       </span>
                     ) : (
-                      dayTasks.length > 0 && (
+                      dayEvents.length > 0 && (
                         <span className="dashv2-cal__evt">
                           <span
                             className="dashv2-cal__evtdot"
                             aria-hidden
-                            style={{ background: PRIORITY_COLOR[dayTasks[0].priority] }}
+                            style={{ background: dayEvents[0].color }}
                           />
-                          <span className="dashv2-cal__evttext">{dayTasks[0].task || "Untitled task"}</span>
+                          <span className="dashv2-cal__evttext">{dayEvents[0].text}</span>
                           {extra > 0 && <span className="dashv2-cal__evtmore">+{extra}</span>}
                         </span>
                       )
@@ -559,24 +621,27 @@ export function DashboardScreen() {
                   <div className="list" style={{ marginTop: 10 }}>
                     {[
                       { label: "Total budget", value: totalBudget, dot: "" },
+                      pledged > 0 && { label: "Pledged by contributors", value: pledged, dot: "" },
+                      pledged > 0 && { label: "Available to spend", value: totalAvailable, dot: "" },
                       { label: "Spent so far", value: totalSpent, dot: "var(--accent)" },
                       { label: "Owed to booked vendors", value: vendorOwed, dot: "var(--accent-2)" },
-                      { label: "Pledged by contributors", value: pledged, dot: "" },
-                    ].map((r) => (
-                      <button key={r.label} className="list__row" onClick={() => navigate("budget")}>
-                        {r.dot ? <span className="dotchip__dot" style={{ background: r.dot }} /> : <span style={{ width: 9 }} />}
-                        <span className="list__body">
-                          <span className="list__title">{r.label}</span>
-                        </span>
-                        <span className="muted fs-13" style={{ fontWeight: 800 }}>
-                          {money(r.value, currency)}
-                        </span>
-                      </button>
-                    ))}
+                    ]
+                      .filter((r): r is { label: string; value: number; dot: string } => r !== false)
+                      .map((r) => (
+                        <button key={r.label} className="list__row" onClick={() => navigate("budget")}>
+                          {r.dot ? <span className="dotchip__dot" style={{ background: r.dot }} /> : <span style={{ width: 9 }} />}
+                          <span className="list__body">
+                            <span className="list__title">{r.label}</span>
+                          </span>
+                          <span className="muted fs-13" style={{ fontWeight: 800 }}>
+                            {money(r.value, currency)}
+                          </span>
+                        </button>
+                      ))}
                   </div>
                   {overBudget && (
                     <div className="fs-13" style={{ color: "var(--warn)", fontWeight: 700, marginTop: 6 }}>
-                      {money(totalSpent - totalBudget, currency)} over budget
+                      {money(totalSpent - totalAvailable, currency)} over budget
                     </div>
                   )}
                 </>
@@ -629,6 +694,48 @@ export function DashboardScreen() {
                 </div>
               </>
             )}
+
+            <div className="dashv2-subhead" data-tour="dash-venues">
+              <div className="section-title" style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                <IconVenue size={15} />
+                Venue comparison
+              </div>
+              {winnerVenue && (
+                <div className="dashv2-venuewinner">
+                  <div className="dashv2-venuewinner__body">
+                    <span className="dashv2-venuewinner__name">{winnerVenue.name || "Your venue"}</span>
+                    <span className="dashv2-venuewinner__address">{winnerVenue.address || "No address yet"}</span>
+                  </div>
+                  {winnerVenue.address && (
+                    <button className="btn btn--ghost btn--auto" onClick={() => void copyVenueAddress()}>
+                      <IconCopy size={14} /> Copy
+                    </button>
+                  )}
+                </div>
+              )}
+              {venueRows.length === 0 ? (
+                <div className="muted fs-13">
+                  No venues compared yet.{" "}
+                  <button className="dashv2-link" onClick={() => navigate("venues")}>
+                    Start comparing
+                  </button>
+                </div>
+              ) : (
+                <div>
+                  {venueRows.map((v, i) => (
+                    <DashRow
+                      key={v.id}
+                      title={v.name || "Untitled venue"}
+                      sub={v.isWinner ? "Your venue" : `${v.capacity || 0} guests · ${v.indoorOutdoor}`}
+                      value={money(venueOptionTotal(v), currency)}
+                      valueColor={v.isWinner ? "var(--accent-text)" : undefined}
+                      onClick={() => navigate("venues")}
+                      noBorder={i === venueRows.length - 1}
+                    />
+                  ))}
+                </div>
+              )}
+            </div>
           </div>
         </div>
 

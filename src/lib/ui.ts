@@ -1,6 +1,6 @@
 // Small UI helpers shared across screens.
 
-import type { Priority, RsvpStatus, TaskStatus, VendorStatus, VenueOption } from "./types";
+import type { Priority, RsvpStatus, TaskStatus, VendorStatus, Vendor, VenueOption, Contributor } from "./types";
 
 // Fixed colors for the default expense categories (Venue, Catering, ...);
 // anything the user adds to Settings.expenseCategories falls back to a hash-
@@ -121,6 +121,22 @@ export function guestTagColor(tag: string): string {
   return hashColor(tag || "—", EXTENDED_PASTELS);
 }
 
+// "Gave a gift" has two independent sources, neither a Guest FK (see both
+// types' own doc comments): GiftReceived.guestName (the real post-wedding
+// log) AND RegistryItem.purchasedBy for items actually marked Purchased (a
+// pre-wedding registry buy). Either one counts. Trimmed/lowercased on both
+// sides since this is manually-typed data from more than one screen with no
+// shared picker enforcing identical casing. Callers pass in plain name
+// strings from whichever sources apply — shared by GuestsScreen and
+// SeatingScreen so the same guest reads the same way, marked or not, on
+// both pages.
+export function giftGiverNameSet(names: string[]): Set<string> {
+  return new Set(names.map((n) => n.trim().toLowerCase()).filter(Boolean));
+}
+export function guestGaveGift(guestName: string, giftGiverNames: Set<string>): boolean {
+  return giftGiverNames.has(guestName.trim().toLowerCase());
+}
+
 export function money(n: number, symbol = "$"): string {
   const sign = n < 0 ? "-" : "";
   const abs = Math.abs(n);
@@ -128,6 +144,51 @@ export function money(n: number, symbol = "$"): string {
     minimumFractionDigits: abs % 1 === 0 ? 0 : 2,
     maximumFractionDigits: 2,
   })}`;
+}
+
+// Same as money(), but abbreviates at four figures and up (1,200 -> "1.2k")
+// — for tight spaces like a sidebar badge where a full "$12,450 of $45,900"
+// pair would overflow a nav row. Under 1000 this is identical to money().
+export function moneyCompact(n: number, symbol = "$"): string {
+  const sign = n < 0 ? "-" : "";
+  const abs = Math.abs(n);
+  const scale: [number, string][] = [
+    [1_000_000, "M"],
+    [1_000, "k"],
+  ];
+  for (const [threshold, suffix] of scale) {
+    if (abs >= threshold) {
+      const scaled = abs / threshold;
+      const digits = scaled % 1 === 0 ? scaled.toFixed(0) : scaled.toFixed(1);
+      return `${sign}${symbol}${digits}${suffix}`;
+    }
+  }
+  return money(n, symbol);
+}
+
+// Money actually paid to vendors, any status — a deposit paid to a vendor
+// still "Contacted" is real money out the door just as much as one that's
+// "Booked", so this deliberately doesn't filter by status the way
+// "committed"/"owed" figures do elsewhere. Shared by the Sidebar badge,
+// Dashboard's budget health bar, and the Budget screen's own totals so
+// "total spent" can't quietly drift into three different numbers across
+// the app — confirmed live that vendor payments previously showed up in
+// NONE of them (Budget/Dashboard's own totalSpent was Expense-only, and
+// Dashboard's "owed to vendors" is cost MINUS totalPaid, which excludes
+// the already-paid portion by construction) — that gap is what this closes.
+export function totalVendorPaid(vendors: Pick<Vendor, "totalPaid">[]): number {
+  return vendors.reduce((a, v) => a + (v.totalPaid || 0), 0);
+}
+
+// Contributors' pledged total — counted as an addition to Settings.totalBudget
+// everywhere money is totaled (Sidebar, Dashboard, Budget), not just shown as
+// a side stat, since a contribution genuinely grows what the couple can
+// spend. The raw totalBudget figure the couple set on the Wedding page stays
+// visible and unchanged everywhere too, so it's still traceable back to that
+// screen — this only affects "how much is actually available"/"remaining"
+// math, same relationship totalVendorPaid has to "spent" above.
+export function totalContributed(contributors: Pick<Contributor, "amount">[]): number {
+  return contributors.reduce((a, c) => a + (c.amount || 0), 0);
 }
 
 export function pct(part: number, whole: number): number {

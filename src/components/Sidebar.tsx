@@ -7,8 +7,22 @@ import { navigate, type Route } from "../router";
 import { NAV, SETTINGS_ITEM, ROUTE_LABELS } from "../nav";
 import { IconWedding, IconCompass, IconPauseCircle, IconPlayCircle, IconChevronDown, IconChevronUp } from "./icons";
 import { useSync } from "../stores/useSync";
+import { useSettings } from "../stores/useSettings";
 import { useDemo } from "../lib/demo";
 import { useLiveFeed, type FeedItem } from "../stores/useLiveFeed";
+import { useVenueOptions } from "../stores/useVenueOptions";
+import { useVendors } from "../stores/useVendors";
+import { useExpenses } from "../stores/useExpenses";
+import { useContributors } from "../stores/useContributors";
+import { useAppointments } from "../stores/useAppointments";
+import { useVendorQuestions } from "../stores/useVendorQuestions";
+import { useGuests } from "../stores/useGuests";
+import { useRooms } from "../stores/useRooms";
+import { useRegistry } from "../stores/useRegistry";
+import { useTasks } from "../stores/useTasks";
+import { money, moneyCompact, totalVendorPaid, totalContributed } from "../lib/ui";
+import { SidebarCountdown } from "./SidebarCountdown";
+import { BloomingFlower } from "./BloomingFlower";
 import { openCoachTour } from "../stores/useCoachTour";
 import { routeHasTourSteps } from "./CoachTour";
 import { APP_VERSION, BUILD_SHA } from "../lib/config";
@@ -36,8 +50,47 @@ function FeedLine({ item }: { item: FeedItem }) {
 
 export function Sidebar({ active }: { active: Route }) {
   const { status, connected, needsReauth, busy, tapToRetry } = useSync();
+  const accountEmail = useSettings((s) => s.googleAccountEmail);
+  const totalBudget = useSettings((s) => s.totalBudget);
+  const currency = useSettings((s) => s.currency);
   const demo = useDemo((s) => s.demo);
   const feedPool = useLiveFeed();
+  const venueCount = useVenueOptions((s) => s.items.length);
+  const vendorItems = useVendors((s) => s.items);
+  const vendorCount = vendorItems.length;
+  const expenses = useExpenses((s) => s.items);
+  // Same combined formula as Dashboard/Budget's own totalSpent (see
+  // totalVendorPaid's doc comment) — this badge would silently disagree
+  // with both if it only counted the expense log.
+  const totalSpent = expenses.reduce((a, e) => a + (e.amount || 0), 0) + totalVendorPaid(vendorItems);
+  const contributorItems = useContributors((s) => s.items);
+  // Same totalBudget + pledges relationship as Dashboard/Budget's own
+  // totalAvailable (see totalContributed's doc comment) — this badge's
+  // denominator would otherwise disagree with both.
+  const totalAvailable = totalBudget + totalContributed(contributorItems);
+  const appointmentCount = useAppointments((s) => s.items.length);
+  const questions = useVendorQuestions((s) => s.items);
+  const questionCount = questions.length;
+  const answeredCount = questions.filter((q) => q.status === "Answered").length;
+  const guests = useGuests((s) => s.items);
+  const guestCount = guests.length;
+  const guestsComing = guests.filter((g) => g.rsvp === "Yes").length;
+  const guestsPending = guests.filter((g) => g.rsvp === "Pending").length;
+  const rooms = useRooms((s) => s.items);
+  const tableCount = rooms.length;
+  const registryItems = useRegistry((s) => s.items);
+  const registryTotalValue = registryItems.reduce((sum, i) => sum + (i.price || 0), 0);
+  const registryPurchasedValue = registryItems
+    .filter((i) => i.status === "Purchased")
+    .reduce((sum, i) => sum + (i.price || 0), 0);
+  const tasks = useTasks((s) => s.items);
+  const taskCount = tasks.length;
+  const taskCompleteCount = tasks.filter((t) => t.status === "Complete").length;
+  // Reception + Rehearsal combined, not whichever occasion happens to be
+  // toggled on Seating right now — the sidebar has no view into that
+  // screen-local toggle, and a combined total is honest at a glance either
+  // way (see the seating-sidebar-badge tour step, which spells this out).
+  const seatCount = rooms.reduce((sum, r) => sum + r.seats, 0);
 
   const [paused, setPaused] = useState(false);
   // The live panel is docked above the version footer, expanded by default;
@@ -66,11 +119,18 @@ export function Sidebar({ active }: { active: Route }) {
 
   return (
     <aside className="sidebar">
+      {/* Faint blooming rose rising from the sidebar's foot — negative
+          z-index keeps every nav row/feed/footer painting over it. */}
+      <BloomingFlower className="sidebar__bloom" />
       <div className="sidebar__brand">
         <img src="/favicon-96x96.png" alt="" aria-hidden width={26} height={26} className="sidebar__brandimg" />
         <span className="sidebar__brandname">Wedding Planner</span>
         {demo && <span className="brand-demo" data-tour="demo-badge">Demo</span>}
       </div>
+      {/* .sidebar__mid exists so the Live panel can float OVER the bottom of
+          the nav scroll (translucent, frosted) instead of docking below it —
+          the tabs stay faintly visible through it, per the owner's ask. */}
+      <div className="sidebar__mid">
       <div className="sidebar__scroll">
         {NAV.map((group) => (
           <div key={group.title} className="sidebar__group">
@@ -86,6 +146,71 @@ export function Sidebar({ active }: { active: Route }) {
                   <Icon size={16} />
                 </span>
                 {label}
+                {route === "wedding" && <SidebarCountdown />}
+                {route === "vendors" && vendorCount > 0 && (
+                  <span className="sidebar__badge" title={`${vendorCount} vendor${vendorCount === 1 ? "" : "s"} being tracked`}>
+                    {vendorCount}
+                  </span>
+                )}
+                {route === "venues" && venueCount > 0 && (
+                  <span className="sidebar__badge" title={`${venueCount} venue${venueCount === 1 ? "" : "s"} being compared`}>
+                    {venueCount}
+                  </span>
+                )}
+                {route === "budget" && totalBudget > 0 && (
+                  <span
+                    className="sidebar__badge"
+                    data-tour="budget-sidebar-badge"
+                    title={`${money(totalSpent, currency)} spent of ${money(totalAvailable, currency)} available (includes vendor payments and pledged contributions)`}
+                  >
+                    {moneyCompact(totalSpent, currency)}/{moneyCompact(totalAvailable, currency)}
+                  </span>
+                )}
+                {route === "appointments" && appointmentCount > 0 && (
+                  <span className="sidebar__badge" title={`${appointmentCount} appointment${appointmentCount === 1 ? "" : "s"} scheduled`}>
+                    {appointmentCount}
+                  </span>
+                )}
+                {route === "vendorquestions" && questionCount > 0 && (
+                  <span className="sidebar__badge" title={`${answeredCount} of ${questionCount} question${questionCount === 1 ? "" : "s"} answered`}>
+                    {answeredCount}/{questionCount}
+                  </span>
+                )}
+                {route === "guests" && guestCount > 0 && (
+                  <span
+                    className="sidebar__badge"
+                    data-tour="guests-sidebar-badge"
+                    title={`${guestsComing} coming of ${guestCount} total guests, ${guestsPending} RSVP${guestsPending === 1 ? "" : "s"} pending`}
+                  >
+                    {guestsComing}/{guestCount} ({guestsPending})
+                  </span>
+                )}
+                {route === "seating" && tableCount > 0 && (
+                  <span
+                    className="sidebar__badge"
+                    data-tour="seating-sidebar-badge"
+                    title={`${tableCount} table${tableCount === 1 ? "" : "s"} set up, ${seatCount} seat${seatCount === 1 ? "" : "s"} across them (Reception + Rehearsal combined)`}
+                  >
+                    {tableCount} · {seatCount}
+                  </span>
+                )}
+                {route === "registry" && registryTotalValue > 0 && (
+                  <span
+                    className="sidebar__badge"
+                    title={`${money(registryPurchasedValue, currency)} purchased of ${money(registryTotalValue, currency)} total registry value`}
+                  >
+                    {moneyCompact(registryPurchasedValue, currency)}/{moneyCompact(registryTotalValue, currency)}
+                  </span>
+                )}
+                {route === "tasks" && taskCount > 0 && (
+                  <span
+                    className="sidebar__badge"
+                    data-tour="tasks-sidebar-badge"
+                    title={`${taskCompleteCount} of ${taskCount} checklist task${taskCount === 1 ? "" : "s"} complete`}
+                  >
+                    {taskCompleteCount}/{taskCount}
+                  </span>
+                )}
               </button>
             ))}
           </div>
@@ -125,7 +250,7 @@ export function Sidebar({ active }: { active: Route }) {
 
       </div>
       {visibleFeed.length > 0 && (
-        <div className="sidebar__live" data-tour="sidebar-live">
+        <div className={`sidebar__live${expanded ? " sidebar__live--open" : ""}`} data-tour="sidebar-live">
           <div className="sidebar__feedhead">
             <span>
               {!paused && expanded && <span className="sidebar__feeddot" aria-hidden />}
@@ -167,21 +292,31 @@ export function Sidebar({ active }: { active: Route }) {
             )}
         </div>
       )}
+      </div>
       <div className="sidebar__foot">
         {!demo && (clickable ? (
           <button
             className="syncpill"
             disabled={busy}
             onClick={() => tapToRetry()}
-            title={needsReauth ? "Your Google connection lapsed after being idle a while. Tap to sign in again, nothing was lost" : "Tap to retry syncing now"}
+            title={
+              needsReauth
+                ? `Your Google connection lapsed after being idle a while. Tap to sign in again${accountEmail ? ` with ${accountEmail}` : ""}, nothing was lost`
+                : "Tap to retry syncing now"
+            }
           >
             <span className="syncpill__dot" style={{ background: dot }} />
             {busy ? (needsReauth ? "Reconnecting…" : "Syncing…") : needsReauth ? "Tap to reconnect" : "Offline · tap to retry"}
+            {needsReauth && accountEmail && !busy && <span className="syncpill__email">{accountEmail}</span>}
           </button>
         ) : (
-          <span className="syncpill">
+          <span
+            className="syncpill"
+            title={connected && accountEmail ? `Synced to your Google Sheet (${accountEmail})` : undefined}
+          >
             <span className="syncpill__dot" style={{ background: dot }} />
             {connected ? STATUS_LABEL[status] : "Saved on device"}
+            {connected && accountEmail && <span className="syncpill__email">{accountEmail}</span>}
           </span>
         ))}
         <span className="sidebar__version">

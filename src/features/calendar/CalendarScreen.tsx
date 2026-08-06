@@ -15,6 +15,7 @@ import { useToast } from "../../stores/useToast";
 import { TaskSheet } from "../tasks/TaskSheet";
 import { Checkbox } from "../../components/Checkbox";
 import { EmptyState } from "../../components/EmptyState";
+import { PageTourButton } from "../../components/PageTourButton";
 import { navigate } from "../../router";
 import { IconChevronLeft, IconChevron, IconPlus, IconWedding, IconAppointments } from "../../components/icons";
 import {
@@ -112,6 +113,64 @@ export function CalendarScreen() {
         .sort((a, b) => (a.dueDate < b.dueDate ? -1 : a.dueDate > b.dueDate ? 1 : 0)),
     [tasks, monthStart, monthEnd]
   );
+  const monthAppointments = useMemo(
+    () =>
+      appointments
+        .filter((a) => a.date && a.date >= monthStart && a.date <= monthEnd)
+        .sort((a, b) => (a.date === b.date ? (a.time || "").localeCompare(b.time || "") : a.date < b.date ? -1 : 1)),
+    [appointments, monthStart, monthEnd]
+  );
+  const monthEntries = useMemo(
+    () =>
+      calendarEntries
+        .filter((c) => c.dueDate && c.dueDate >= monthStart && c.dueDate <= monthEnd && !c.done)
+        .sort((a, b) => (a.dueDate < b.dueDate ? -1 : a.dueDate > b.dueDate ? 1 : 0)),
+    [calendarEntries, monthStart, monthEnd]
+  );
+  // The rail's "Agenda" list used to be tasks-only, silently dropping every
+  // appointment/extra-entry due this month even though the grid above
+  // already merges all three per day — same data, two views, only one of
+  // them complete. One shared row shape (a colored ring instead of a
+  // priority-only one, so it still fits a task's ring styling) instead of
+  // three near-identical row renders.
+  interface AgendaRow {
+    key: string;
+    date: string;
+    ringColor: string;
+    title: string;
+    sub: string;
+    right: string;
+    onClick: () => void;
+  }
+  const agendaRows: AgendaRow[] = [
+    ...monthTasks.map((t) => ({
+      key: `t-${t.id}`,
+      date: t.dueDate,
+      ringColor: PRIORITY_COLOR[t.priority],
+      title: t.task || "Untitled task",
+      sub: format(fromISO(t.dueDate), "MMM d"),
+      right: dueLabel(t.dueDate, today),
+      onClick: () => openAddOn(t.dueDate),
+    })),
+    ...monthAppointments.map((a) => ({
+      key: `a-${a.id}`,
+      date: a.date,
+      ringColor: APPOINTMENT_DOT_COLOR,
+      title: a.title || "Appointment",
+      sub: `${format(fromISO(a.date), "MMM d")}${a.time ? ` · ${formatTimeOfDay(a.time)}` : ""}`,
+      right: "Appt",
+      onClick: () => navigate("appointments"),
+    })),
+    ...monthEntries.map((c) => ({
+      key: `e-${c.id}`,
+      date: c.dueDate,
+      ringColor: CALENDAR_ENTRY_DOT_COLOR,
+      title: c.title || "Reminder",
+      sub: format(fromISO(c.dueDate), "MMM d"),
+      right: dueLabel(c.dueDate, today),
+      onClick: () => openAddOn(c.dueDate),
+    })),
+  ].sort((a, b) => (a.date === b.date ? 0 : a.date < b.date ? -1 : 1));
 
   // No wedding date set yet: tapping ANY day offers to set it right there
   // (declining falls through to the normal add-a-task flow below) — the
@@ -160,17 +219,19 @@ export function CalendarScreen() {
         <span className="muted fs-13">
           {monthTasks.length} task{monthTasks.length === 1 ? "" : "s"} due this month
         </span>
-        <button
-          className="btn btn--primary btn--auto"
-          style={{ marginLeft: "auto" }}
-          data-tour="cal-add"
-          onClick={() => {
-            setAddDueDate(null);
-            setAddOpen(true);
-          }}
-        >
-          <IconPlus width={16} height={16} /> Add Task
-        </button>
+        <div style={{ display: "flex", gap: 8, alignItems: "center", marginLeft: "auto" }}>
+          <PageTourButton />
+          <button
+            className="btn btn--primary btn--auto"
+            data-tour="cal-add"
+            onClick={() => {
+              setAddDueDate(null);
+              setAddOpen(true);
+            }}
+          >
+            <IconPlus width={16} height={16} /> Add Task
+          </button>
+        </div>
       </div>
 
       <div className="cal-legend-row">
@@ -302,39 +363,51 @@ export function CalendarScreen() {
         <aside className="rail">
           <div className="card rail-card">
             <div className="section-title">This month</div>
+            {/* A stacked list, not side-by-side tiles — three narrow columns
+                left "appointments"/"completed" nowhere to go but an ugly
+                mid-word break at anything but a wide viewport (tried twice:
+                a 1x4 strip, then a 1x3 strip, both eventually cropped or
+                fragmented a label). Each row gets the card's FULL width
+                instead of a third of it, which fits every label at any
+                width without ever needing to wrap or break one. No
+                "wedding day" row — see the removed tile's own history above
+                the CSS for .month-stats: there's only ever one wedding, so a
+                1-or-0 (or bare day-number) stat next to genuine counts like
+                "6 tasks due" never read as meaningful, and the grid below
+                already highlights the day itself. */}
             <div className="month-stats">
-              <div className="mstat">
-                <div className="mstat__v">{monthTasks.length}</div>
-                <div className="mstat__k">tasks due</div>
+              <div className="mstat-row">
+                <span className="mstat-row__label">Tasks due</span>
+                <span className="mstat-row__value">{monthTasks.length}</span>
               </div>
-              <div className="mstat">
-                <div className="mstat__v">{monthTasks.filter((t) => t.status === "Complete").length}</div>
-                <div className="mstat__k">completed</div>
+              <div className="mstat-row">
+                <span className="mstat-row__label">Completed</span>
+                <span className="mstat-row__value">{monthTasks.filter((t) => t.status === "Complete").length}</span>
               </div>
-              <div className="mstat">
-                <div className="mstat__v">{hasWeddingDate && weddingDate >= monthStart && weddingDate <= monthEnd ? 1 : 0}</div>
-                <div className="mstat__k">wedding day</div>
+              <div className="mstat-row">
+                <span className="mstat-row__label">Appointments</span>
+                <span className="mstat-row__value">{monthAppointments.length}</span>
               </div>
             </div>
           </div>
 
-          {monthTasks.length > 0 && (
+          {agendaRows.length > 0 && (
             <div className="card rail-card">
               <div className="section-title">Agenda</div>
               <div className="list">
-                {monthTasks.map((t) => (
+                {agendaRows.map((r) => (
                   <button
-                    key={t.id}
+                    key={r.key}
                     className="agenda__row"
-                    onClick={() => openAddOn(t.dueDate)}
+                    onClick={r.onClick}
                     style={{ width: "100%", border: "none", background: "none", textAlign: "left" }}
                   >
-                    <span className="ring" style={{ borderColor: PRIORITY_COLOR[t.priority] }} />
+                    <span className="ring" style={{ borderColor: r.ringColor }} />
                     <span className="list__body">
-                      <span className="list__title">{t.task || "Untitled task"}</span>
-                      <span className="list__sub">{format(fromISO(t.dueDate), "MMM d")}</span>
+                      <span className="list__title">{r.title}</span>
+                      <span className="list__sub">{r.sub}</span>
                     </span>
-                    <span className="duelabel">{dueLabel(t.dueDate, today)}</span>
+                    <span className="duelabel">{r.right}</span>
                   </button>
                 ))}
               </div>

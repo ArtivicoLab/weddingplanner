@@ -3,6 +3,7 @@
 // no-local-draft-state pattern SettingsScreen already uses: every field is
 // wired directly to useSettings().update(...), nothing buffered locally.
 import { IconWedding } from "../../components/icons";
+import { PageTourButton } from "../../components/PageTourButton";
 import { WeddingCountdown } from "../../components/WeddingCountdown";
 import { useSettings } from "../../stores/useSettings";
 import { fromISO, format, isValidISO } from "../../lib/dates";
@@ -42,8 +43,13 @@ export function WeddingScreen() {
 
   return (
     <div>
-      <h1 className="page-title">Wedding</h1>
-      <p className="page-sub">The core details of your day, in one place.</p>
+      <div className="spread" style={{ alignItems: "flex-start" }}>
+        <div>
+          <h1 className="page-title" style={{ marginBottom: 0 }}>Wedding</h1>
+          <p className="page-sub">The core details of your day, in one place.</p>
+        </div>
+        <PageTourButton />
+      </div>
 
       <div className="hero" style={{ marginBottom: "var(--sp-4)" }} data-tour="wedding-hero">
         <div className="hero-body">
@@ -68,6 +74,7 @@ export function WeddingScreen() {
                   proposalDate={proposalDate}
                   partner1Name={partner1Name}
                   partner2Name={partner2Name}
+                  venueName={venueName}
                 />
               )}
               {hasDate && (

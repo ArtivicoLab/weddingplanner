@@ -2,7 +2,9 @@
 // walk together (a solo walker, e.g. the Officiant, just leaves side B blank).
 import { useEffect, useMemo, useState } from "react";
 import { BottomSheet } from "../../components/BottomSheet";
+import { GuestPicker } from "../../components/GuestPicker";
 import { useAisleOrder } from "../../stores/useAisleOrder";
+import { useGuests } from "../../stores/useGuests";
 import { confirmDialog } from "../../stores/useConfirm";
 import { useToast } from "../../stores/useToast";
 
@@ -14,6 +16,7 @@ interface Props {
 
 export function AisleOrderSheet({ open, positionId, onClose }: Props) {
   const { items: positions, add, update, remove } = useAisleOrder();
+  const { items: guests } = useGuests();
   const { show } = useToast();
 
   const editing = useMemo(
@@ -81,6 +84,7 @@ export function AisleOrderSheet({ open, positionId, onClose }: Props) {
 
   return (
     <BottomSheet open={open} title={editing ? "Edit Position" : "Add Position"} onClose={onClose}>
+      <GuestPicker guests={guests} label="Pick this side from your guests" onPick={(g) => setNameA(g.name)} />
       <div className="field-row">
         <div className="field">
           <label className="field__label" htmlFor="aisle-role-a">Role</label>
@@ -92,6 +96,7 @@ export function AisleOrderSheet({ open, positionId, onClose }: Props) {
         </div>
       </div>
 
+      <GuestPicker guests={guests} label="Pick this side from your guests" onPick={(g) => setNameB(g.name)} />
       <div className="field-row">
         <div className="field">
           <label className="field__label" htmlFor="aisle-role-b">Role (walking with)</label>

@@ -8,7 +8,7 @@ import { CountUp } from "../../components/CountUp";
 import { FilterPanel } from "../../components/FilterPanel";
 import { PageTourButton } from "../../components/PageTourButton";
 import { Donut, Bars, GroupedBars } from "../../components/Charts";
-import { IconBudget, IconPlus, IconReceipt, IconTrash } from "../../components/icons";
+import { IconBudget, IconPlus, IconReceipt, IconTrash, IconExternalLink } from "../../components/icons";
 import { useExpenses } from "../../stores/useExpenses";
 import { useVendors } from "../../stores/useVendors";
 import { useContributors } from "../../stores/useContributors";
@@ -19,6 +19,7 @@ import { format, fromISO } from "../../lib/dates";
 import { OCCASIONS, OCCASION_LABEL, type Occasion } from "../../lib/types";
 import { ExpenseSheet } from "./ExpenseSheet";
 import { Chip, ChipRow } from "../../components/Chip";
+import { navigate } from "../../router";
 
 export function BudgetScreen() {
   const { items: expenses } = useExpenses();
@@ -31,8 +32,7 @@ export function BudgetScreen() {
   const [sheetOpen, setSheetOpen] = useState(false);
   const [editId, setEditId] = useState<string | null>(null);
 
-  const totalSpent = useMemo(() => expenses.reduce((a, e) => a + (e.amount || 0), 0), [expenses]);
-  const remaining = totalBudget - totalSpent;
+  const expensesTotal = useMemo(() => expenses.reduce((a, e) => a + (e.amount || 0), 0), [expenses]);
 
   const spendByCategory = useMemo(() => {
     const m = new Map<string, number>();
@@ -64,8 +64,25 @@ export function BudgetScreen() {
         .map((v) => ({ label: v.name || "Unnamed vendor", budget: v.cost, actual: v.totalPaid })),
     [vendors]
   );
+  const vendorPaidTotal = useMemo(() => paymentProgress.reduce((a, v) => a + (v.actual || 0), 0), [paymentProgress]);
+  const vendorCostTotal = useMemo(() => paymentProgress.reduce((a, v) => a + (v.budget || 0), 0), [paymentProgress]);
+  // Total Spent counts vendor payments alongside the expense log — see
+  // totalVendorPaid's own doc comment (lib/ui.ts) for why: a vendor's
+  // already-paid amount previously showed up nowhere in the money picture
+  // at all. Spending by Category/Occasion above stay expense-only on
+  // purpose (a Vendor has no occasion, and lumping an undated vendor
+  // payment into a category breakdown would misrepresent when money
+  // actually moved) — only the headline total combines them.
+  const totalSpent = expensesTotal + vendorPaidTotal;
 
   const totalContributed = useMemo(() => contributors.reduce((a, c) => a + (c.amount || 0), 0), [contributors]);
+  // What the couple set on the Wedding page is the base — contributions are
+  // a real addition on top of that, not a side stat, so Remaining has to be
+  // measured against both together or it understates what's actually
+  // available. totalBudget itself stays untouched everywhere below so it's
+  // still traceable back to the Wedding page (see the link icon on its tile).
+  const totalAvailable = totalBudget + totalContributed;
+  const remaining = totalAvailable - totalSpent;
 
   const activeFilterCount = (categoryFilter ? 1 : 0) + (occasionFilter !== "__all" ? 1 : 0);
 
@@ -97,10 +114,23 @@ export function BudgetScreen() {
         <PageTourButton />
       </div>
 
-      <div className="grid-3" data-tour="budget-stats" style={{ marginTop: "var(--sp-4)" }}>
-        <StatTile label="Total Budget" value={totalBudget} currency={currency} />
+      <div className="grid-4" data-tour="budget-stats" style={{ marginTop: "var(--sp-4)" }}>
+        <StatTile
+          label="Total Budget"
+          value={totalBudget}
+          currency={currency}
+          onLinkClick={() => navigate("wedding")}
+          linkLabel="Set on the Wedding page. Tap to go there."
+        />
+        <StatTile label="Contributed" value={totalContributed} currency={currency} />
         <StatTile label="Total Spent" value={totalSpent} currency={currency} />
         <StatTile label="Remaining" value={remaining} currency={currency} negative={remaining < 0} />
+      </div>
+
+      <div style={{ display: "flex", gap: 12, marginTop: "var(--sp-4)", flexWrap: "wrap" }}>
+        <button className="btn btn--primary btn--auto" data-tour="budget-add" onClick={openAdd}>
+          <IconPlus size={16} /> Add Expense
+        </button>
       </div>
 
       <div className="love-divider" />
@@ -131,13 +161,27 @@ export function BudgetScreen() {
 
       <div className="love-divider" />
 
-      <div className="section-title">Payment Progress by Vendor</div>
+      <div className="spread" style={{ alignItems: "baseline", marginBottom: 4 }}>
+        <div className="section-title" style={{ marginBottom: 0 }}>Payment Progress by Vendor</div>
+        {vendorCostTotal > 0 && (
+          <span className="fs-13" style={{ fontWeight: 700, flex: "none" }}>
+            {money(vendorPaidTotal, currency)}{" "}
+            <span className="muted" style={{ fontWeight: 500 }}>of {money(vendorCostTotal, currency)} paid</span>
+          </span>
+        )}
+      </div>
+      {paymentProgress.length > 0 && (
+        <p className="muted fs-13" style={{ marginTop: 0, marginBottom: 12 }}>
+          Vendor payments count toward Total Spent above. Log a payment on the vendor itself here, not
+          as a second expense too, or it'll get counted twice.
+        </p>
+      )}
       {paymentProgress.length === 0 ? (
         <div className="card">
           <EmptyState icon={<IconBudget size={28} />} title="No vendor costs logged" sub="Add a contract price or a payment on Vendors to see progress here." />
         </div>
       ) : (
-        <div className="card">
+        <div className="card" data-tour="budget-vendor-progress">
           <GroupedBars data={paymentProgress} />
         </div>
       )}
@@ -147,7 +191,7 @@ export function BudgetScreen() {
       <div className="spread" style={{ marginBottom: 12 }}>
         <div className="section-title" style={{ marginBottom: 0 }}>Contributors</div>
       </div>
-      <div className="card" style={{ marginBottom: "var(--sp-4)" }}>
+      <div className="card" data-tour="budget-contributors" style={{ marginBottom: "var(--sp-4)" }}>
         {contributors.length > 0 && (
           <>
             {totalBudget > 0 && (
@@ -174,16 +218,10 @@ export function BudgetScreen() {
 
       <div className="love-divider" />
 
-      <div className="spread" style={{ marginBottom: 12 }}>
-        <div className="section-title" style={{ marginBottom: 0 }}>Expense Log</div>
-        <button className="btn btn--primary btn--auto" data-tour="budget-add" onClick={openAdd}>
-          <IconPlus size={16} />
-          Add Expense
-        </button>
-      </div>
+      <div className="section-title">Expense Log</div>
 
       {expenses.length > 0 && (
-        <FilterPanel activeCount={activeFilterCount}>
+        <FilterPanel activeCount={activeFilterCount} dataTour="budget-filters">
           {expenseCategories.length > 0 && (
             <div className="field" style={{ marginBottom: 10 }}>
               <label className="field__label">Category</label>
@@ -227,7 +265,7 @@ export function BudgetScreen() {
           <EmptyState icon={<IconReceipt size={28} />} title="No expenses match these filters" sub="Try a different category or occasion." />
         </div>
       ) : (
-        <div className="card expense-list" style={{ padding: "4px 16px" }}>
+        <div className="card expense-list" data-tour="budget-expense-log" style={{ padding: "4px 16px" }}>
           {filteredExpenses.map((ex) => (
             <div
               key={ex.id}
@@ -269,14 +307,30 @@ function StatTile({
   value,
   currency,
   negative,
+  onLinkClick,
+  linkLabel,
 }: {
   label: string;
   value: number;
   currency: string;
   negative?: boolean;
+  onLinkClick?: () => void;
+  linkLabel?: string;
 }) {
   return (
-    <div className="card">
+    <div className="card" style={{ position: "relative" }}>
+      {onLinkClick && (
+        <button
+          type="button"
+          className="icon-btn"
+          style={{ position: "absolute", top: 8, right: 8 }}
+          aria-label={linkLabel}
+          title={linkLabel}
+          onClick={onLinkClick}
+        >
+          <IconExternalLink size={14} />
+        </button>
+      )}
       <div className="muted fs-13 mb-1">{label}</div>
       <div
         style={{

@@ -171,6 +171,17 @@ export function VendorSheet({ open, vendorId, onClose }: Props) {
         </div>
       </div>
 
+      {(Number(cost) || 0) > 0 && Number(totalPaid) !== Number(cost) && (
+        <button
+          type="button"
+          className="btn btn--ghost btn--auto"
+          style={{ marginTop: -8, marginBottom: 14 }}
+          onClick={() => setTotalPaid(cost)}
+        >
+          Mark as paid in full
+        </button>
+      )}
+
       <div className="field">
         <label className="field__label" htmlFor="vendor-status">Status</label>
         <select id="vendor-status" className="select" value={status} onChange={(e) => setStatus(e.target.value as VendorStatus)}>

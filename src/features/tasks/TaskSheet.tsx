@@ -3,8 +3,10 @@
 // specific part of the wedding, or "General" (occasion === "").
 import { useMemo, useState } from "react";
 import { BottomSheet } from "../../components/BottomSheet";
+import { GuestPicker } from "../../components/GuestPicker";
 import { confirmDialog } from "../../stores/useConfirm";
 import { useTasks } from "../../stores/useTasks";
+import { useGuests } from "../../stores/useGuests";
 import { useSettings } from "../../stores/useSettings";
 import { PRIORITY_LABEL, TASK_STATUS_LABEL } from "../../lib/ui";
 import { OCCASIONS, OCCASION_LABEL, PRIORITIES, TASK_STATUSES, type Occasion, type Priority, type TaskStatus } from "../../lib/types";
@@ -18,6 +20,7 @@ interface Props {
 
 export function TaskSheet({ open, taskId, initialDueDate, onClose }: Props) {
   const { items: tasks, add, update, remove } = useTasks();
+  const { items: guests } = useGuests();
   const { helpers } = useSettings();
 
   const editing = taskId !== null;
@@ -144,33 +147,33 @@ export function TaskSheet({ open, taskId, initialDueDate, onClose }: Props) {
         </div>
       </div>
 
-      <div className="field-row" style={{ marginBottom: "var(--sp-4)" }}>
-        <div className="field" style={{ marginBottom: 0 }}>
-          <label className="field__label" htmlFor="task-due">Due date</label>
-          <input
-            id="task-due"
-            type="date"
-            className="input"
-            value={dueDate}
-            onChange={(e) => setDueDate(e.target.value)}
-          />
-        </div>
-        <div className="field" style={{ marginBottom: 0 }}>
-          <label className="field__label" htmlFor="task-assigned">Assigned to</label>
-          <input
-            id="task-assigned"
-            className="input"
-            list="task-helpers-list"
-            value={assignedTo}
-            placeholder="Optional"
-            onChange={(e) => setAssignedTo(e.target.value)}
-          />
-          <datalist id="task-helpers-list">
-            {helpers.map((h) => (
-              <option key={h} value={h} />
-            ))}
-          </datalist>
-        </div>
+      <div className="field">
+        <label className="field__label" htmlFor="task-due">Due date</label>
+        <input
+          id="task-due"
+          type="date"
+          className="input"
+          value={dueDate}
+          onChange={(e) => setDueDate(e.target.value)}
+        />
+      </div>
+
+      <GuestPicker guests={guests} label="Or pick from your guests" onPick={(g) => setAssignedTo(g.name)} />
+      <div className="field">
+        <label className="field__label" htmlFor="task-assigned">Assigned to</label>
+        <input
+          id="task-assigned"
+          className="input"
+          list="task-helpers-list"
+          value={assignedTo}
+          placeholder="Optional"
+          onChange={(e) => setAssignedTo(e.target.value)}
+        />
+        <datalist id="task-helpers-list">
+          {helpers.map((h) => (
+            <option key={h} value={h} />
+          ))}
+        </datalist>
       </div>
 
       <div className="field">

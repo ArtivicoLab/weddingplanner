@@ -7,9 +7,11 @@ import { EmptyState } from "../../components/EmptyState";
 import { Chip, ChipRow } from "../../components/Chip";
 import { FilterPanel } from "../../components/FilterPanel";
 import { PageTourButton } from "../../components/PageTourButton";
-import { IconPlus } from "../../components/icons";
+import { IconPlus, IconEdit, IconTrash } from "../../components/icons";
 import { useRegistry } from "../../stores/useRegistry";
 import { useSettings } from "../../stores/useSettings";
+import { confirmDialog } from "../../stores/useConfirm";
+import { useToast } from "../../stores/useToast";
 import { onActivateKey } from "../../lib/a11y";
 import { money } from "../../lib/ui";
 import { REGISTRY_STATUSES, type RegistryItem, type RegistryStatus } from "../../lib/types";
@@ -20,8 +22,9 @@ function statusLabel(s: string): string {
 }
 
 export function RegistryScreen() {
-  const { items } = useRegistry();
+  const { items, remove } = useRegistry();
   const { currency } = useSettings();
+  const { show } = useToast();
 
   const [statusFilter, setStatusFilter] = useState<RegistryStatus | "">("");
   const [sheetOpen, setSheetOpen] = useState(false);
@@ -42,6 +45,18 @@ export function RegistryScreen() {
   function openEdit(id: string) {
     setEditId(id);
     setSheetOpen(true);
+  }
+
+  async function handleRemove(item: RegistryItem) {
+    const ok = await confirmDialog({
+      title: `Remove ${item.item || "this item"}?`,
+      message: "This can't be undone.",
+      confirmLabel: "Remove",
+      danger: true,
+    });
+    if (!ok) return;
+    remove(item.id);
+    show({ message: "Registry item removed" });
   }
 
   return (
@@ -87,7 +102,7 @@ export function RegistryScreen() {
             </button>
           </div>
 
-          <FilterPanel activeCount={statusFilter ? 1 : 0}>
+          <FilterPanel activeCount={statusFilter ? 1 : 0} dataTour="registry-filters">
             <div className="field" style={{ marginBottom: 0 }}>
               <div className="field__label">Status</div>
               <ChipRow>
@@ -108,7 +123,13 @@ export function RegistryScreen() {
           ) : (
             <div className="taskgroup__card" data-tour="registry-list">
               {filtered.map((i) => (
-                <RegistryRow key={i.id} item={i} currency={currency} onOpen={() => openEdit(i.id)} />
+                <RegistryRow
+                  key={i.id}
+                  item={i}
+                  currency={currency}
+                  onOpen={() => openEdit(i.id)}
+                  onRemove={() => void handleRemove(i)}
+                />
               ))}
             </div>
           )}
@@ -120,7 +141,17 @@ export function RegistryScreen() {
   );
 }
 
-function RegistryRow({ item, currency, onOpen }: { item: RegistryItem; currency: string; onOpen: () => void }) {
+function RegistryRow({
+  item,
+  currency,
+  onOpen,
+  onRemove,
+}: {
+  item: RegistryItem;
+  currency: string;
+  onOpen: () => void;
+  onRemove: () => void;
+}) {
   return (
     <div className="task" role="button" tabIndex={0} style={{ cursor: "pointer" }} onClick={onOpen} onKeyDown={onActivateKey(onOpen)}>
       <span className="task__body">
@@ -132,6 +163,26 @@ function RegistryRow({ item, currency, onOpen }: { item: RegistryItem; currency:
         </span>
       </span>
       {item.price > 0 && <span style={{ fontWeight: 700, flex: "none" }}>{money(item.price, currency)}</span>}
+      <button
+        className="icon-btn"
+        aria-label={`Edit ${item.item || "this item"}`}
+        onClick={(e) => {
+          e.stopPropagation();
+          onOpen();
+        }}
+      >
+        <IconEdit size={15} />
+      </button>
+      <button
+        className="icon-btn"
+        aria-label={`Remove ${item.item || "this item"}`}
+        onClick={(e) => {
+          e.stopPropagation();
+          onRemove();
+        }}
+      >
+        <IconTrash size={15} />
+      </button>
     </div>
   );
 }

@@ -20,18 +20,25 @@
 import { useMemo, useRef, useState } from "react";
 import { useRooms } from "../../stores/useRooms";
 import { useGuests } from "../../stores/useGuests";
+import { useGiftsReceived } from "../../stores/useGiftsReceived";
+import { useRegistry } from "../../stores/useRegistry";
 import { useFloorPlanElements } from "../../stores/useFloorPlanElements";
 import { confirmDialog } from "../../stores/useConfirm";
 import { useToast } from "../../stores/useToast";
 import { BottomSheet } from "../../components/BottomSheet";
 import { Checkbox } from "../../components/Checkbox";
 import { EmptyState } from "../../components/EmptyState";
+import { GuestTagChip } from "../../components/GuestTagChip";
 import { PageTourButton } from "../../components/PageTourButton";
 import { Segmented } from "../../components/Segmented";
 import {
+  IconChevronDown,
+  IconChevronUp,
   IconClose,
+  IconGiftGiven,
   IconPlus,
   IconSeat,
+  IconSwap,
   IconTrash,
   IconDanceFloor,
   IconDjBooth,
@@ -49,7 +56,7 @@ import {
 } from "../../components/icons";
 import { seatPositions } from "../../lib/seating";
 import { formatTimeOfDay } from "../../lib/dates";
-import { hashColor, PICKABLE_CATEGORY_COLORS } from "../../lib/ui";
+import { giftGiverNameSet, guestGaveGift, hashColor, PICKABLE_CATEGORY_COLORS } from "../../lib/ui";
 import {
   FLOOR_PLAN_ELEMENT_KINDS,
   FLOOR_PLAN_ELEMENT_LABEL,
@@ -223,6 +230,16 @@ const LAYOUTS: LayoutPreset[] = [
 export function SeatingScreen() {
   const { items: rooms, add: addRoom, update: updateRoom, remove: removeRoom } = useRooms();
   const { items: guests, add: addGuest, update: updateGuest, remove: removeGuest } = useGuests();
+  const { items: giftsReceived } = useGiftsReceived();
+  const { items: registryItems } = useRegistry();
+  const giftGiverNames = useMemo(
+    () =>
+      giftGiverNameSet([
+        ...giftsReceived.map((g) => g.guestName),
+        ...registryItems.filter((r) => r.status === "Purchased").map((r) => r.purchasedBy),
+      ]),
+    [giftsReceived, registryItems]
+  );
   const {
     items: floorPlanElements,
     add: addElement,
@@ -232,6 +249,7 @@ export function SeatingScreen() {
   const { show: showToast } = useToast();
 
   const [occasion, setOccasion] = useState<SeatingOccasion>("Reception");
+  const [guestKeySort, setGuestKeySort] = useState<"number" | "name" | "table" | "arrival">("number");
   const roomIdKey = roomIdField(occasion);
   const seatIndexKey = seatIndexField(occasion);
 
@@ -253,6 +271,37 @@ export function SeatingScreen() {
     [floorPlanElements, occasion]
   );
   const seatedGuests = useMemo(() => guests.filter((g) => g[roomIdKey]), [guests, roomIdKey]);
+  // Most guests aren't invited to every occasion (Rehearsal is usually just
+  // the wedding party), so the Guest Key and "seated for X" stat below only
+  // consider guests actually invited to the active occasion — otherwise
+  // Rehearsal reads as "4/500 seated," which looks broken when it's really
+  // just that 496 people were never invited to it.
+  const occasionGuests = useMemo(() => guests.filter((g) => g.invitedTo.includes(occasion)), [guests, occasion]);
+  const occasionSeatedCount = useMemo(() => occasionGuests.filter((g) => g[roomIdKey]).length, [occasionGuests, roomIdKey]);
+  // Only an attending guest can occupy a seat — Pending or Declined isn't a
+  // real placement yet, so the "pick any guest for this seat" picker offers
+  // this narrower list instead of everyone.
+  const attendingGuests = useMemo(() => guests.filter((g) => g.rsvp === "Yes"), [guests]);
+
+  // Everyone already sitting at the target table, so the seat picker can
+  // show "who's already here" alongside the candidate list — with a quick
+  // Move or Unseat action per person right there, instead of closing this
+  // sheet, hunting down that guest elsewhere, and reopening a different one
+  // just to rearrange the table you're already looking at.
+  const seatPickerRoomGuests = useMemo(() => {
+    if (!seatPicker) return [];
+    return guests
+      .filter((g) => g[roomIdKey] === seatPicker.roomId)
+      .sort((a, b) => a[seatIndexKey] - b[seatIndexKey]);
+  }, [seatPicker, guests, roomIdKey, seatIndexKey]);
+  // Every distinct tag among them, derived from the same roster above — a
+  // guest's tag matters when deciding who fits next to them, not just who's
+  // available. Untagged occupants don't contribute a blank chip here, same
+  // exclusion rule GuestsScreen's own table composition labels use.
+  const seatPickerRoomTags = useMemo(() => {
+    const tags = seatPickerRoomGuests.filter((g) => g.guestTag).map((g) => g.guestTag);
+    return Array.from(new Set(tags)).sort((a, b) => a.localeCompare(b));
+  }, [seatPickerRoomGuests]);
 
   // Every guest gets a stable global number (order they were added) — the
   // canvas shows just the number so seats stay clean and readable; the Guest
@@ -261,6 +310,44 @@ export function SeatingScreen() {
     const ordered = [...guests].sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id));
     return new Map(ordered.map((g, i) => [g.id, i + 1]));
   }, [guests]);
+
+  // Guest Key's own sort, independent of guestNumber (which still governs
+  // the canvas seat labels) — Table and Arrival matter most on the day
+  // itself: a coordinator scanning for "who's not here yet" reads far
+  // faster sorted by arrival time than by whatever order guests were
+  // originally entered in. Unseated guests sort last under Table (nothing
+  // to group them by); guests with no arrival time set sort last under
+  // Arrival (unknown, not "earliest").
+  const sortedGuestKey = useMemo(() => {
+    const list = [...occasionGuests];
+    const roomOf = (g: Guest) => occasionRooms.find((r) => r.id === g[roomIdKey]);
+    switch (guestKeySort) {
+      case "name":
+        return list.sort((a, b) => a.name.localeCompare(b.name));
+      case "table":
+        return list.sort((a, b) => {
+          const ra = roomOf(a);
+          const rb = roomOf(b);
+          if (!ra && !rb) return 0;
+          if (!ra) return 1;
+          if (!rb) return -1;
+          // { numeric: true } so "Table 2" sorts before "Table 10" — plain
+          // localeCompare treats table names as plain text and reads that
+          // pair the other way around, digit by digit.
+          return ra.name.localeCompare(rb.name, undefined, { numeric: true }) || a[seatIndexKey] - b[seatIndexKey];
+        });
+      case "arrival":
+        return list.sort((a, b) => {
+          if (!a.arrivalTime && !b.arrivalTime) return 0;
+          if (!a.arrivalTime) return 1;
+          if (!b.arrivalTime) return -1;
+          return a.arrivalTime.localeCompare(b.arrivalTime);
+        });
+      case "number":
+      default:
+        return list.sort((a, b) => (guestNumber.get(a.id) ?? 0) - (guestNumber.get(b.id) ?? 0));
+    }
+  }, [occasionGuests, guestKeySort, occasionRooms, roomIdKey, seatIndexKey, guestNumber]);
 
   function applyLayout(preset: LayoutPreset, tableCount: number, seatsPerTable: number) {
     void (async () => {
@@ -396,10 +483,40 @@ export function SeatingScreen() {
     })();
   }
 
+  // Covers every "put this guest in this seat" path (SeatGuestPickerSheet's
+  // own candidate list, and RoomSeatPickerSheet — reached either from the
+  // Guest Key's Seat button or from Move below) — one toast, one place, so
+  // every one of those flows confirms itself the same way. Checking whether
+  // the guest already had a seat first (before overwriting it) is what lets
+  // the message say "moved" instead of "seated" for an actual move.
   function assignGuestToSeat(guestId: string, roomId: string, seatIndex: number) {
+    const guest = guests.find((g) => g.id === guestId);
+    const wasSeated = !!guest?.[roomIdKey];
     updateGuest(guestId, { [roomIdKey]: roomId, [seatIndexKey]: seatIndex } as Partial<Guest>);
     setSeatPicker(null);
     setRoomPicker(null);
+    const room = occasionRooms.find((r) => r.id === roomId);
+    showToast({
+      message: `${guest?.name || "Guest"} ${wasSeated ? "moved to" : "seated at"} ${room?.name ?? "table"}, seat ${seatIndex + 1}`,
+    });
+  }
+
+  // Shared by the seat picker's own "seated here" roster (Unseat button)
+  // and GuestEditorSheet (tapping a filled seat directly) — same action
+  // either way, so it should confirm itself the same way either way too.
+  function unseatGuest(guestId: string) {
+    const guest = guests.find((g) => g.id === guestId);
+    updateGuest(guestId, { [roomIdKey]: "", [seatIndexKey]: -1 } as Partial<Guest>);
+    showToast({ message: `${guest?.name || "Guest"} unseated` });
+  }
+
+  // "Move" hands off to the same room/seat picker the Guest Key's own Seat
+  // button uses — closing this sheet first since stacking two BottomSheets
+  // at once isn't a pattern this app uses anywhere else. The confirmation
+  // toast fires once a seat is actually picked, via assignGuestToSeat above.
+  function moveGuestFromPicker(guestId: string) {
+    setSeatPicker(null);
+    setRoomPicker({ guestId });
   }
 
   return (
@@ -426,7 +543,9 @@ export function SeatingScreen() {
         <p className="muted fs-13" style={{ margin: 0 }}>
           {guests.length === 0
             ? "No guests yet"
-            : `${seatedGuests.length}/${guests.length} guests seated for ${occasion}`}
+            : occasionGuests.length === 0
+              ? `No one's invited to the ${occasion} yet`
+              : `${occasionSeatedCount}/${occasionGuests.length} guests seated for ${occasion}`}
           {occasionRooms.length > 0 ? ` · ${occasionRooms.length} ${occasionRooms.length === 1 ? "room" : "rooms"}` : ""}
         </p>
       </div>
@@ -442,7 +561,7 @@ export function SeatingScreen() {
           <IconPlus size={16} /> Add Guest
         </button>
         <button className="btn btn--ghost btn--auto" onClick={() => setCsvImportOpen(true)}>
-          <IconUpload size={16} /> Import CSV
+          <IconUpload size={16} /> Import Guests
         </button>
         <button className="btn btn--ghost btn--auto" onClick={() => setElementForm({ open: true, elementId: null })}>
           <IconPlus size={16} /> Add Landmark
@@ -501,26 +620,49 @@ export function SeatingScreen() {
                     const occupant = occupantOf(room.id, i);
                     const num = occupant ? guestNumber.get(occupant.id) : undefined;
                     const numDigits = num !== undefined ? String(num).length : 0;
+                    const arrived = !!occupant?.arrived;
+                    const gaveGift = !!occupant && guestGaveGift(occupant.name, giftGiverNames);
                     return (
                       <button
                         key={i}
-                        className={`seat ${occupant ? "seat--filled" : "seat--empty"}${numDigits >= 3 ? " seat--wide" : ""}`}
+                        className={`seat ${occupant ? "seat--filled" : "seat--empty"}${numDigits >= 3 ? " seat--wide" : ""}${arrived ? " seat--arrived" : ""}${gaveGift ? " seat--gifted" : ""}`}
                         style={{
                           left: `${pt.xPct}%`,
                           top: `${pt.yPct}%`,
-                          background: occupant ? hashColor(occupant.id, PICKABLE_CATEGORY_COLORS) : undefined,
+                          // Once a guest has actually checked in, their seat
+                          // stops showing the normal per-guest hash color —
+                          // that palette exists to keep seats told apart
+                          // while people are still arriving, not to keep
+                          // celebrating who showed up. .seat--arrived
+                          // supplies a fixed dark fill instead (see its CSS
+                          // comment); leaving background unset here lets
+                          // that class rule apply without an !important.
+                          background: occupant && !arrived ? hashColor(occupant.id, PICKABLE_CATEGORY_COLORS) : undefined,
                         }}
-                        data-tip={occupant ? occupant.name || "Unnamed guest" : `Empty seat ${i + 1}`}
+                        data-tip={
+                          occupant
+                            ? `${occupant.name || "Unnamed guest"}${arrived ? " (arrived)" : ""}${gaveGift ? " (gave a gift)" : ""}`
+                            : `Empty seat ${i + 1}`
+                        }
                         aria-label={
                           occupant
-                            ? `${occupant.name || "Unnamed guest"}, seat ${i + 1}`
+                            ? `${occupant.name || "Unnamed guest"}, seat ${i + 1}${arrived ? ", arrived" : ""}${gaveGift ? ", gave a gift" : ""}`
                             : `Empty seat ${i + 1}`
                         }
                         onClick={() =>
                           occupant ? setGuestEditor({ guestId: occupant.id }) : setSeatPicker({ roomId: room.id, seatIndex: i })
                         }
                       >
-                        {occupant ? num : <IconPlus size={13} />}
+                        {!occupant ? (
+                          <IconPlus size={13} />
+                        ) : gaveGift ? (
+                          <>
+                            <span className="seat__num" aria-hidden>{num}</span>
+                            <span className="seat__gifticon" aria-hidden><IconGiftGiven size={numDigits >= 3 ? 11 : 14} /></span>
+                          </>
+                        ) : (
+                          num
+                        )}
                       </button>
                     );
                   })}
@@ -568,15 +710,30 @@ export function SeatingScreen() {
       )}
 
       <div className="section-title" data-tour="seating-guests" style={{ marginTop: 24 }}>
-        Guest Key {guests.length > 0 ? `(${seatedGuests.length}/${guests.length} seated for ${occasion})` : ""}
+        Guest Key {occasionGuests.length > 0 ? `(${occasionSeatedCount}/${occasionGuests.length} seated for ${occasion})` : ""}
       </div>
+      {occasionGuests.length > 1 && (
+        <div className="field" style={{ marginBottom: 12 }}>
+          <label className="field__label">Sort by</label>
+          <Segmented
+            options={[
+              { value: "number", label: "Number" },
+              { value: "name", label: "Name" },
+              { value: "table", label: "Table" },
+              { value: "arrival", label: "Arrival" },
+            ]}
+            value={guestKeySort}
+            onChange={(v) => setGuestKeySort(v as typeof guestKeySort)}
+          />
+        </div>
+      )}
       {guests.length === 0 ? (
         <p className="muted fs-13">No guests added yet. Each guest gets a number, and that number is what shows on their seat.</p>
+      ) : occasionGuests.length === 0 ? (
+        <p className="muted fs-13">No one's invited to the {occasion} yet — set that from a guest's Invited To field on the Guests page.</p>
       ) : (
         <div className="guestlist">
-          {[...guests]
-            .sort((a, b) => (guestNumber.get(a.id) ?? 0) - (guestNumber.get(b.id) ?? 0))
-            .map((g) => {
+          {sortedGuestKey.map((g) => {
               const room = occasionRooms.find((r) => r.id === g[roomIdKey]);
               return (
                 <div key={g.id} className="guestrow">
@@ -598,7 +755,15 @@ export function SeatingScreen() {
                     style={{ background: "none", border: "none", textAlign: "left", padding: 0 }}
                     onClick={() => setGuestEditor({ guestId: g.id })}
                   >
-                    <div className="guestrow__name">{g.name || "Unnamed guest"}</div>
+                    <div className="guestrow__name">
+                      {g.name || "Unnamed guest"}
+                      {guestGaveGift(g.name, giftGiverNames) && (
+                        <span title="Gave a gift" style={{ display: "inline-flex", verticalAlign: -2, marginLeft: 5, color: "var(--accent)" }}>
+                          <IconGiftGiven size={13} aria-hidden />
+                          <span className="sr-only">Gave a gift</span>
+                        </span>
+                      )}
+                    </div>
                     <div className="guestrow__meta">
                       {room ? `${room.name}, seat ${g[seatIndexKey] + 1}` : "Unseated"}
                       {g.arrived
@@ -609,7 +774,7 @@ export function SeatingScreen() {
                       {g.notes ? ` · ${g.notes}` : ""}
                     </div>
                   </button>
-                  {!g[roomIdKey] && occasionRooms.length > 0 && (
+                  {!g[roomIdKey] && g.rsvp === "Yes" && occasionRooms.length > 0 && (
                     <button className="btn btn--ghost btn--auto" onClick={() => setRoomPicker({ guestId: g.id })}>
                       <IconSeat size={14} /> Seat
                     </button>
@@ -691,7 +856,7 @@ export function SeatingScreen() {
       <GuestQuickAddSheet
         open={addGuestOpen}
         onSave={(name, arrivalTime, notes) => {
-          addGuest({ name, [roomIdKey]: "", [seatIndexKey]: -1, arrivalTime, notes } as Partial<Guest>);
+          addGuest({ name, [roomIdKey]: "", [seatIndexKey]: -1, invitedTo: [occasion], rsvp: "Yes", arrivalTime, notes } as Partial<Guest>);
           setAddGuestOpen(false);
           showToast({ message: `${name} added to guest list` });
         }}
@@ -706,6 +871,8 @@ export function SeatingScreen() {
               name: r.name,
               [roomIdKey]: "",
               [seatIndexKey]: -1,
+              invitedTo: [occasion],
+              rsvp: "Yes", // imported here to be seated for this occasion; an explicit rsvp column below still wins
               ...(r.email ? { email: r.email } : {}),
               ...(r.phone ? { phone: r.phone } : {}),
               ...(r.rsvp ? { rsvp: r.rsvp } : {}),
@@ -728,17 +895,25 @@ export function SeatingScreen() {
       <SeatGuestPickerSheet
         open={!!seatPicker}
         occasionRooms={occasionRooms}
-        guests={guests}
+        guests={attendingGuests}
         guestNumber={guestNumber}
         roomIdKey={roomIdKey}
         seatIndexKey={seatIndexKey}
         target={seatPicker}
+        seatedTags={seatPickerRoomTags}
+        seatedGuests={seatPickerRoomGuests}
+        giftGiverNames={giftGiverNames}
         onPick={(guestId) => seatPicker && assignGuestToSeat(guestId, seatPicker.roomId, seatPicker.seatIndex)}
         onCreateAndPick={(name) => {
           if (!seatPicker) return;
-          const g = addGuest({ name, [roomIdKey]: "", [seatIndexKey]: -1, notes: "" } as Partial<Guest>);
+          // Explicitly attending — seating someone right now IS the
+          // confirmation, so this shortcut shouldn't get stuck behind the
+          // blank default of Pending.
+          const g = addGuest({ name, [roomIdKey]: "", [seatIndexKey]: -1, invitedTo: [occasion], rsvp: "Yes", notes: "" } as Partial<Guest>);
           assignGuestToSeat(g.id, seatPicker.roomId, seatPicker.seatIndex);
         }}
+        onUnseat={unseatGuest}
+        onMove={moveGuestFromPicker}
         onClose={() => setSeatPicker(null)}
       />
 
@@ -762,7 +937,7 @@ export function SeatingScreen() {
         }
         seatIndexKey={seatIndexKey}
         onSave={(patch) => guestEditor && updateGuest(guestEditor.guestId, patch)}
-        onUnseat={() => guestEditor && updateGuest(guestEditor.guestId, { [roomIdKey]: "", [seatIndexKey]: -1 } as Partial<Guest>)}
+        onUnseat={() => guestEditor && unseatGuest(guestEditor.guestId)}
         onRemove={() => {
           void (async () => {
             if (!guestEditor) return;
@@ -1159,8 +1334,13 @@ function SeatGuestPickerSheet({
   roomIdKey,
   seatIndexKey,
   target,
+  seatedTags,
+  seatedGuests,
+  giftGiverNames,
   onPick,
   onCreateAndPick,
+  onUnseat,
+  onMove,
   onClose,
 }: {
   open: boolean;
@@ -1170,20 +1350,178 @@ function SeatGuestPickerSheet({
   roomIdKey: RoomIdKey;
   seatIndexKey: SeatIndexKey;
   target: { roomId: string; seatIndex: number } | null;
+  seatedTags: string[];
+  seatedGuests: Guest[];
+  giftGiverNames: Set<string>;
   onPick: (guestId: string) => void;
   onCreateAndPick: (name: string) => void;
+  onUnseat: (guestId: string) => void;
+  onMove: (guestId: string) => void;
   onClose: () => void;
 }) {
   const [newName, setNewName] = useState("");
+  // Every "Seated at other tables" group starts collapsed — with up to
+  // dozens of tables in there, showing every roster at once is exactly the
+  // long scroll this popup is trying to avoid. Expand all/one at a time.
+  const [openGroups, setOpenGroups] = useState<Set<string>>(new Set());
   useMemo(() => {
     if (!open) return;
     setNewName("");
+    setOpenGroups(new Set());
   }, [open]);
+
+  function toggleGroup(roomId: string) {
+    setOpenGroups((prev) => {
+      const next = new Set(prev);
+      if (next.has(roomId)) next.delete(roomId);
+      else next.add(roomId);
+      return next;
+    });
+  }
 
   const room = target ? occasionRooms.find((r) => r.id === target.roomId) : null;
 
+  // A flat list mixing hundreds of truly-unseated guests with everyone
+  // already seated somewhere else reads as one undifferentiated wall — split
+  // it instead: unseated candidates first (the common case, picking this
+  // seat's first guest), then anyone already seated elsewhere grouped by
+  // their current table, so "steal someone from another table" stays
+  // scannable instead of one giant list.
+  const unseatedCandidates = useMemo(() => guests.filter((g) => !g[roomIdKey]), [guests, roomIdKey]);
+  // Excludes the target room itself — those occupants are already the
+  // "Seated here" list above, with their own proper Move/Unseat actions;
+  // repeating them here under a header that says "other tables" would be
+  // both redundant and wrong (it's not another table).
+  const seatedElsewhereByRoom = useMemo(() => {
+    const byRoom = new Map<string, Guest[]>();
+    for (const g of guests) {
+      const rid = g[roomIdKey];
+      if (!rid || rid === target?.roomId) continue;
+      if (!byRoom.has(rid)) byRoom.set(rid, []);
+      byRoom.get(rid)!.push(g);
+    }
+    return Array.from(byRoom.entries())
+      .map(([roomId, list]) => {
+        const sorted = [...list].sort((a, b) => a[seatIndexKey] - b[seatIndexKey]);
+        const room = occasionRooms.find((r) => r.id === roomId) ?? null;
+        const tags = Array.from(new Set(sorted.filter((g) => g.guestTag).map((g) => g.guestTag))).sort((a, b) =>
+          a.localeCompare(b)
+        );
+        return { room, guests: sorted, tags, hasOpenSeats: (room?.seats ?? 0) > sorted.length };
+      })
+      .sort((a, b) => {
+        // Tables that can still take someone are the more useful ones to
+        // scan first; a full table only matters here if you're specifically
+        // trying to swap one of its people out.
+        if (a.hasOpenSeats !== b.hasOpenSeats) return a.hasOpenSeats ? -1 : 1;
+        // { numeric: true } so "Table 2" sorts before "Table 10" — plain
+        // localeCompare treats table names as plain text and reads that
+        // pair the other way around, digit by digit.
+        return (a.room?.name ?? "").localeCompare(b.room?.name ?? "", undefined, { numeric: true });
+      });
+  }, [guests, roomIdKey, occasionRooms, seatIndexKey, target]);
+  const allOtherGroupsExpanded =
+    seatedElsewhereByRoom.length > 0 &&
+    seatedElsewhereByRoom.every(({ room: r }) => openGroups.has(r?.id ?? "unknown"));
+
+  // Shared row for both candidate sections below (Unseated, and each
+  // Seated-at-other-tables group) — only the meta text differs, so this
+  // avoids writing the same avatar/name/tag markup out three times.
+  function candidateRow(g: Guest, meta: string) {
+    return (
+      <button
+        key={g.id}
+        className="guestrow"
+        style={{ border: "none", width: "100%", textAlign: "left", cursor: "pointer" }}
+        onClick={() => onPick(g.id)}
+      >
+        <span
+          className={`guestrow__avatar${String(guestNumber.get(g.id)).length >= 3 ? " guestrow__avatar--wide" : ""}`}
+          style={{ background: hashColor(g.id, PICKABLE_CATEGORY_COLORS) }}
+        >
+          {guestNumber.get(g.id)}
+        </span>
+        <span className="guestrow__body">
+          <div className="guestrow__name">
+            {g.name || "Unnamed guest"}
+            {guestGaveGift(g.name, giftGiverNames) && (
+              <span title="Gave a gift" style={{ display: "inline-flex", verticalAlign: -2, marginLeft: 5, color: "var(--accent)" }}>
+                <IconGiftGiven size={13} aria-hidden />
+                <span className="sr-only">Gave a gift</span>
+              </span>
+            )}
+          </div>
+          <div className="guestrow__meta">
+            {meta}
+            {" · "}
+            <GuestTagChip tag={g.guestTag} />
+          </div>
+        </span>
+      </button>
+    );
+  }
+
   return (
     <BottomSheet open={open} onClose={onClose} title={room ? `Seat ${target!.seatIndex + 1} at ${room.name}` : "Pick a guest"}>
+      {seatedGuests.length > 0 && (
+        <div className="field" style={{ marginBottom: 16 }}>
+          <div className="field__label">
+            Seated here ({seatedGuests.length}/{room?.seats ?? seatedGuests.length})
+          </div>
+          {seatedTags.length > 0 && (
+            <div className="fs-13" style={{ marginBottom: 10, display: "flex", flexWrap: "wrap", alignItems: "center", gap: 6 }}>
+              {seatedTags.map((tag) => (
+                <GuestTagChip key={tag} tag={tag} />
+              ))}
+            </div>
+          )}
+          <div className="guestlist">
+            {seatedGuests.map((g) => (
+              <div key={g.id} className="guestrow">
+                <span
+                  className={`guestrow__avatar${String(guestNumber.get(g.id)).length >= 3 ? " guestrow__avatar--wide" : ""}`}
+                  style={{ background: hashColor(g.id, PICKABLE_CATEGORY_COLORS) }}
+                >
+                  {guestNumber.get(g.id)}
+                </span>
+                <span className="guestrow__body">
+                  <div className="guestrow__name">
+                    {g.name || "Unnamed guest"}
+                    {guestGaveGift(g.name, giftGiverNames) && (
+                      <span title="Gave a gift" style={{ display: "inline-flex", verticalAlign: -2, marginLeft: 5, color: "var(--accent)" }}>
+                        <IconGiftGiven size={13} aria-hidden />
+                        <span className="sr-only">Gave a gift</span>
+                      </span>
+                    )}
+                  </div>
+                  <div className="guestrow__meta">
+                    Seat {g[seatIndexKey] + 1}
+                    {" · "}
+                    <GuestTagChip tag={g.guestTag} />
+                  </div>
+                </span>
+                <button
+                  className="icon-btn"
+                  aria-label={`Move ${g.name || "this guest"} to a different seat`}
+                  title="Move to a different seat"
+                  onClick={() => onMove(g.id)}
+                >
+                  <IconSwap size={15} />
+                </button>
+                <button
+                  className="icon-btn"
+                  aria-label={`Unseat ${g.name || "this guest"}`}
+                  title="Unseat"
+                  onClick={() => onUnseat(g.id)}
+                >
+                  <IconClose size={15} />
+                </button>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
       <div className="field-row" style={{ alignItems: "flex-end" }}>
         <div className="field" style={{ flex: 1, marginBottom: 0 }}>
           <label className="field__label" htmlFor="new-guest-name">New guest</label>
@@ -1204,33 +1542,72 @@ function SeatGuestPickerSheet({
         </button>
       </div>
 
-      <div className="guestlist" style={{ marginTop: 16 }}>
-        {guests.length === 0 && <p className="muted fs-13">No guests yet. Add one above.</p>}
-        {guests.map((g) => {
-          const currentRoom = occasionRooms.find((r) => r.id === g[roomIdKey]);
-          return (
-            <button
-              key={g.id}
-              className="guestrow"
-              style={{ border: "none", width: "100%", textAlign: "left", cursor: "pointer" }}
-              onClick={() => onPick(g.id)}
-            >
-              <span
-                className={`guestrow__avatar${String(guestNumber.get(g.id)).length >= 3 ? " guestrow__avatar--wide" : ""}`}
-                style={{ background: hashColor(g.id, PICKABLE_CATEGORY_COLORS) }}
+      {guests.length === 0 && <p className="muted fs-13" style={{ marginTop: 16 }}>No guests yet. Add one above.</p>}
+
+      {unseatedCandidates.length > 0 && (
+        <div style={{ marginTop: 16 }}>
+          <div className="field__label" style={{ marginBottom: 8 }}>Unseated</div>
+          <div className="guestlist">{unseatedCandidates.map((g) => candidateRow(g, "Unseated"))}</div>
+        </div>
+      )}
+
+      {seatedElsewhereByRoom.length > 0 && (
+        <div style={{ marginTop: 20 }}>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}>
+            <div className="field__label" style={{ marginBottom: 0 }}>Seated at other tables</div>
+            {seatedElsewhereByRoom.length > 1 && (
+              <button
+                className="btn btn--ghost btn--auto"
+                style={{ padding: "4px 10px", fontSize: 12.5 }}
+                onClick={() =>
+                  setOpenGroups(
+                    allOtherGroupsExpanded
+                      ? new Set()
+                      : new Set(seatedElsewhereByRoom.map(({ room: r }) => r?.id ?? "unknown"))
+                  )
+                }
               >
-                {guestNumber.get(g.id)}
-              </span>
-              <span className="guestrow__body">
-                <div className="guestrow__name">{g.name || "Unnamed guest"}</div>
-                <div className="guestrow__meta">
-                  {currentRoom ? `Currently at ${currentRoom.name}, seat ${g[seatIndexKey] + 1}` : "Unseated"}
-                </div>
-              </span>
-            </button>
-          );
-        })}
-      </div>
+                {allOtherGroupsExpanded ? <IconChevronUp size={14} /> : <IconChevronDown size={14} />}
+                {allOtherGroupsExpanded ? "Collapse all" : "Expand all"}
+              </button>
+            )}
+          </div>
+          {seatedElsewhereByRoom.map(({ room: r, guests: gs, tags }) => {
+            const groupId = r?.id ?? "unknown";
+            const isOpen = openGroups.has(groupId);
+            return (
+              <div key={groupId} style={{ marginBottom: 10 }}>
+                <button
+                  className="guestrow"
+                  style={{ border: "none", width: "100%", textAlign: "left", cursor: "pointer" }}
+                  onClick={() => toggleGroup(groupId)}
+                  aria-expanded={isOpen}
+                >
+                  <span className="guestrow__body">
+                    <div className="guestrow__name">
+                      {r?.name || "Untitled table"}{" "}
+                      <span className="muted" style={{ fontWeight: 500 }}>({gs.length}{r?.seats ? `/${r.seats}` : ""})</span>
+                    </div>
+                    {tags.length > 0 && (
+                      <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 6, marginTop: 4 }}>
+                        {tags.map((tag) => (
+                          <GuestTagChip key={tag} tag={tag} />
+                        ))}
+                      </div>
+                    )}
+                  </span>
+                  {isOpen ? <IconChevronUp size={16} /> : <IconChevronDown size={16} />}
+                </button>
+                {isOpen && (
+                  <div className="guestlist" style={{ marginTop: 6 }}>
+                    {gs.map((g) => candidateRow(g, `Seat ${g[seatIndexKey] + 1}`))}
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      )}
     </BottomSheet>
   );
 }

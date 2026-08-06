@@ -89,6 +89,7 @@ import {
   batchWriteTabs,
   createSpreadsheet,
   ensureTabs,
+  fetchAccountEmail,
   ReauthRequiredError,
   SheetNotFoundError,
   SheetPermissionDeniedError,
@@ -403,12 +404,32 @@ function serialized(fn: () => Promise<void>): Promise<void> {
  * from a genuine, current click handler (Connect, Sync now); `false` from
  * anything automatic.
  */
+// In-memory only (never persisted, never survives a reload) — set by the
+// Coach Tour while it has temporarily swapped a real (non-demo) user's stores
+// for sample data so every tour step has something to point at (see
+// CoachTour.tsx). Unlike isDemo(), which is a durable per-account mode, this
+// only needs to survive the current tab's lifetime: it exists purely so a
+// push that happens to fire while the store briefly holds fake tour data
+// can't write that fake data over the user's real, connected Sheet. The tour
+// resumes sync on every path that restores the real data, including its
+// unmount cleanup, so this can't get stuck true.
+let syncSuspended = false;
+export function suspendSync(): void {
+  syncSuspended = true;
+}
+export function resumeSync(): void {
+  syncSuspended = false;
+}
+
 export function pushAll(allowInteractive: boolean): Promise<void> {
   return serialized(() => pushAllInner(allowInteractive));
 }
 
 async function pushAllInner(allowInteractive: boolean): Promise<void> {
-  if (isDemo()) return;
+  // Hard stop: never write the in-memory sample to a real Sheet. Demo mode
+  // should always be off by the time anyone is connected (connect() clears
+  // it), but this guarantees the sample can never leak upward even if it isn't.
+  if (isDemo() || syncSuspended) return;
   const id = getSpreadsheetId();
   if (!id) return;
   await ensureTabs(id, SYNC_TABS, allowInteractive, TAB_RENAMES);
@@ -425,7 +446,7 @@ export function pushDirty(): Promise<void> {
 }
 
 async function pushDirtyInner(): Promise<void> {
-  if (isDemo()) return;
+  if (isDemo() || syncSuspended) return;
   const id = getSpreadsheetId();
   if (!id) return;
   const tabs = [...dirtyTabs];
@@ -700,6 +721,31 @@ function adoptWeddingProfile(rows: string[][]): void {
   if (Object.keys(patch).length > 0) useSettings.getState().update(patch as Partial<Settings>);
 }
 
+/** The Google account the connection last worked with ("" = unknown). */
+export function getAccountEmail(): string {
+  return useSettings.getState().googleAccountEmail;
+}
+
+/**
+ * Record which Google account the sheet connection is working with, into
+ * Settings (kv-persisted, reactive — the sync pill/Sidebar/Settings all
+ * read it live). Called ONLY after a successful sheet operation, never off
+ * a failed attempt: remembering the WRONG account someone just fumbled into
+ * would defeat the entire point (telling a multi-account user which one to
+ * pick). Best-effort — a failure here must never break the sync flow that
+ * just succeeded.
+ */
+export async function rememberAccountEmail(allowInteractive: boolean): Promise<void> {
+  try {
+    const email = await fetchAccountEmail(allowInteractive);
+    if (email && email !== getAccountEmail()) {
+      useSettings.getState().update({ googleAccountEmail: email });
+    }
+  } catch {
+    /* keep whatever we knew before */
+  }
+}
+
 /**
  * Lightweight reconnect for the common "token just expired, tab sat open a
  * while" case — tapToRetry()'s needsReauth branch. Deliberately narrower
@@ -711,6 +757,7 @@ function adoptWeddingProfile(rows: string[][]): void {
 export async function reauth(): Promise<void> {
   await requestToken(true);
   await pushAll(true);
+  await rememberAccountEmail(true);
 }
 
 /**
@@ -750,6 +797,7 @@ export async function connect(): Promise<string> {
       await pushAll(true);
       await pull(true);
       await syncAccessCode(existing, true);
+      await rememberAccountEmail(true);
       return existing;
     } catch (err) {
       if (err instanceof SheetNotFoundError) {
@@ -770,6 +818,7 @@ export async function connect(): Promise<string> {
   setSpreadsheetId(id);
   await pushAll(true); // seed the new sheet with whatever is on-device now
   await syncAccessCode(id, true);
+  await rememberAccountEmail(true);
   return id;
 }
 
@@ -787,6 +836,7 @@ export async function createNewSheet(): Promise<string> {
   setSpreadsheetId(id);
   await pushAll(true);
   await syncAccessCode(id, true);
+  await rememberAccountEmail(true);
   return id;
 }
 
@@ -815,6 +865,7 @@ export async function relink(idOrUrl: string): Promise<void> {
   setSpreadsheetId(id);
   await pull(true);
   await syncAccessCode(id, true);
+  await rememberAccountEmail(true);
 }
 
 /**

@@ -133,6 +133,7 @@ const weddingPartyMember: WeddingPartyMember = {
   duties: "Speech, help with dress",
   giftIdea: "Spa day",
   notes: "",
+  guestId: "g1",
   createdAt: "2025-08-01T00:00:00.000Z",
   updatedAt: "2025-08-02T00:00:00.000Z",
 };

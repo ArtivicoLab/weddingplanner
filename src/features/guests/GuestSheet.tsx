@@ -21,6 +21,67 @@ interface Props {
 
 const RSVP_OPTIONS: RsvpStatus[] = ["Pending", "Yes", "No"];
 
+// A page reload (or an accidental close) while typing a brand-new guest
+// used to lose everything — genuinely painful for a 13-field form,
+// especially typing in a whole guest list by hand. Autosaved to
+// sessionStorage on every keystroke while the Add Guest sheet is open (edit
+// mode is deliberately excluded — an existing guest's fields already have a
+// real saved value to fall back to, a stale unsaved edit resurfacing later
+// would be confusing, not helpful). sessionStorage specifically, not
+// localStorage: it survives exactly a same-tab reload, and quietly clears
+// itself once the tab actually closes instead of leaving an orphaned draft
+// to resurface days later.
+const DRAFT_KEY = "wp.guestDraft";
+
+interface GuestDraft {
+  name: string;
+  rsvp: RsvpStatus;
+  mealPreference: string;
+  guestTag: string;
+  isChild: boolean;
+  saveTheDateSent: boolean;
+  invitationSent: boolean;
+  invitedTo: Occasion[];
+  phone: string;
+  email: string;
+  address: string;
+  arrivalTime: string;
+  notes: string;
+}
+
+export function hasGuestDraft(): boolean {
+  try {
+    return sessionStorage.getItem(DRAFT_KEY) !== null;
+  } catch {
+    return false;
+  }
+}
+
+function loadGuestDraft(): GuestDraft | null {
+  try {
+    const raw = sessionStorage.getItem(DRAFT_KEY);
+    return raw ? (JSON.parse(raw) as GuestDraft) : null;
+  } catch {
+    return null;
+  }
+}
+
+function saveGuestDraft(draft: GuestDraft) {
+  try {
+    sessionStorage.setItem(DRAFT_KEY, JSON.stringify(draft));
+  } catch {
+    // storage blocked (private mode etc.) — draft just won't survive a reload, not fatal
+  }
+}
+
+function clearGuestDraft() {
+  try {
+    sessionStorage.removeItem(DRAFT_KEY);
+  } catch {
+    // ignore
+  }
+}
+
 export function GuestSheet({ open, guestId, onClose }: Props) {
   const { items: guests, add, update, remove } = useGuests();
   const { mealOptions, guestTags } = useSettings();
@@ -62,22 +123,42 @@ export function GuestSheet({ open, guestId, onClose }: Props) {
       setArrivalTime(editing.arrivalTime);
       setNotes(editing.notes);
     } else {
-      setName("");
-      setRsvp("Pending");
-      setMealPreference("");
-      setGuestTag("");
-      setIsChild(false);
-      setSaveTheDateSent(false);
-      setInvitationSent(false);
-      setInvitedTo([]);
-      setPhone("");
-      setEmail("");
-      setAddress("");
-      setArrivalTime("");
-      setNotes("");
+      const draft = loadGuestDraft();
+      setName(draft?.name ?? "");
+      setRsvp(draft?.rsvp ?? "Pending");
+      setMealPreference(draft?.mealPreference ?? "");
+      setGuestTag(draft?.guestTag ?? "");
+      setIsChild(draft?.isChild ?? false);
+      setSaveTheDateSent(draft?.saveTheDateSent ?? false);
+      setInvitationSent(draft?.invitationSent ?? false);
+      setInvitedTo(draft?.invitedTo ?? []);
+      setPhone(draft?.phone ?? "");
+      setEmail(draft?.email ?? "");
+      setAddress(draft?.address ?? "");
+      setArrivalTime(draft?.arrivalTime ?? "");
+      setNotes(draft?.notes ?? "");
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, guestId]);
+
+  // Keep the draft current on every change, add-mode only. An empty name
+  // clears it outright — backspacing the name back to nothing reads as
+  // abandoning the draft, not "save an empty one."
+  useEffect(() => {
+    if (!open || editing) return;
+    if (!name.trim()) {
+      clearGuestDraft();
+      return;
+    }
+    saveGuestDraft({
+      name, rsvp, mealPreference, guestTag, isChild, saveTheDateSent,
+      invitationSent, invitedTo, phone, email, address, arrivalTime, notes,
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [
+    open, editing, name, rsvp, mealPreference, guestTag, isChild,
+    saveTheDateSent, invitationSent, invitedTo, phone, email, address, arrivalTime, notes,
+  ]);
 
   const canSave = name.trim() !== "";
 
@@ -103,7 +184,10 @@ export function GuestSheet({ open, guestId, onClose }: Props) {
       notes: notes.trim(),
     };
     if (editing) update(editing.id, patch);
-    else add(patch);
+    else {
+      add(patch);
+      clearGuestDraft();
+    }
     onClose();
   }
 
