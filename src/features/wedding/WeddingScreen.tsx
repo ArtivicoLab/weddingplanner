@@ -49,7 +49,7 @@ export function WeddingScreen() {
 
   return (
     <div>
-      <div className="spread" style={{ alignItems: "flex-start" }}>
+      <div className="spread" style={{ alignItems: "flex-start", gap: 12, marginBottom: "var(--sp-4)" }}>
         <div>
           <h1 className="page-title" style={{ marginBottom: 0 }}>Wedding</h1>
           <p className="page-sub">The core details of your day, in one place.</p>

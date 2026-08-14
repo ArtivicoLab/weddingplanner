@@ -1721,7 +1721,19 @@ img { max-width: 100%; display: block; }
 
 /* ---------- generic utility classes ---------- */
 .muted { color: var(--muted); }
-.spread { display: flex; align-items: center; justify-content: space-between; }
+/* flex-wrap: wrap is the actual fix here, not decoration: every page header
+   (title + subtitle on the left, PageTourButton + an "Add X" button on the
+   right — neither of which ever shrinks, see .tour-btn/.btn's own `flex:
+   none`) uses this class, and at some viewport widths their combined
+   natural width exceeds the available row width. Without wrap, a flex row
+   with two non-shrinking children that don't fit forces the row (and with
+   it the whole page) wider than the viewport instead of breaking cleanly —
+   that's the horizontal-scroll/overflow bug this class used to ship with
+   on every single screen, not just one. The base gap only matters once
+   wrapped (a single-row `.spread` with two children needs none —
+   space-between alone accounts for the horizontal gap); it's a fallback
+   for the ~34 call sites that don't already pass their own inline gap. */
+.spread { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; }
 .spread--gap8 { gap: 8px; }
 .fs-13 { font-size: 13px; }
 .mb-1 { margin-bottom: 4px; }
@@ -1816,10 +1828,21 @@ img { max-width: 100%; display: block; }
 .page-title { font-size: 26px; margin-bottom: var(--sp-1); }
 .page-sub { color: var(--muted); font-size: 13.5px; margin-bottom: var(--sp-5); }
 .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: var(--sp-3); }
+/* Both current consumers (Wedding's "About the couple" two full PartnerCard
+   forms, Wedding Day Guide's couple summary) put real content in each half,
+   not a short stat — two ~170px phone-width columns crushes labeled inputs
+   (Age/Occupation/Email/Phone, themselves ANOTHER nested 2-column
+   .field-row) down to unreadable. Same >=900px split the rest of the app
+   uses for its own mobile/desktop layout switch. */
+@media (max-width: 899px) {
+  .grid-2 { grid-template-columns: 1fr; }
+}
 .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--sp-3); }
-/* 2x2 on phones (matches .grid-2's proven-narrow shape) so 4 stat tiles
-   don't get crushed at ~390px; a flat 4-across only at the same >=900px
-   desktop breakpoint the rest of the app switches to sidebar layout at. */
+/* 2x2 on phones — deliberately does NOT collapse to 1 column the way
+   .grid-2 now does above: a stat tile is short (a label + a number), not a
+   dense form, so 2-across stays readable at phone width and a flat
+   4-across only kicks in at the same >=900px desktop breakpoint the rest
+   of the app switches to sidebar layout at. */
 .grid-4 { display: grid; grid-template-columns: 1fr 1fr; gap: var(--sp-3); }
 @media (min-width: 900px) {
   .grid-4 { grid-template-columns: repeat(4, 1fr); }
@@ -1883,28 +1906,32 @@ img { max-width: 100%; display: block; }
 .hero-top { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--sp-4); flex-wrap: wrap; }
 .hero-top .page-title { margin-bottom: 0; }
 .hero-top .page-sub { margin: 7px 0 0; }
-/* Inside the hero, stats live as one unified strip with internal dividers
-   instead of separate floating cards: nesting individually shadowed cards
-   inside an already-shadowed hero card would double up the "floating"
-   effect (see DashboardScreen's countdown-band stat-row, its one real
-   consumer). */
+/* Inside the hero, stats live directly on the hero's own background with
+   nothing but a hairline between them — no wrapper box at all, not even a
+   lighter/inset one: a visible second border sitting inside the hero's
+   own already-visible border still reads as "a card inside a card," which
+   is exactly what putting these stats in the hero was meant to stop (see
+   DashboardScreen's countdown-band stat-row, its one real consumer). */
 .hero .stat-row {
   margin-top: var(--sp-5);
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   gap: 0;
-  background: color-mix(in srgb, var(--surface) 70%, transparent);
-  border: 1px solid var(--hairline);
-  border-radius: var(--r-input);
-  overflow: hidden;
 }
 /* Cancels the app-wide `.stat` tile look (background/border/radius/
    shadow, promoted lower in this file) back to none: inside the hero
    these must stay plain strip segments, not individually boxed tiles —
-   see the comment above `.hero .stat-row`. */
+   see the comment above `.hero .stat-row`. min-width: 0 (instead of the
+   150px every other `.stat-row` consumer uses) is deliberate: three
+   150px-min columns don't fit the hero's own narrower inner width on a
+   phone, which used to force an awkward 2-then-1 wrap with a stray
+   leftover divider next to the orphaned third tile. Fixed width share
+   instead of a content minimum keeps it to one row at any width the hero
+   itself supports; the values are short enough (percent, money, a
+   fraction) to stay on one line at their share of a phone-width card. */
 .hero .stat-row > .stat {
-  flex: 1 1 150px;
-  min-width: 150px;
-  padding: 15px 20px;
+  flex: 1 1 0;
+  min-width: 0;
+  padding: 15px 16px;
   border-left: 1px solid var(--hairline);
   background: none;
   border-top: none;
@@ -1913,7 +1940,14 @@ img { max-width: 100%; display: block; }
   border-radius: 0;
   box-shadow: none;
 }
-.hero .stat-row > .stat:first-child { border-left: none; }
+.hero .stat-row > .stat:first-child { padding-left: 0; border-left: none; }
+.hero .stat-row > .stat:last-child { padding-right: 0; }
+/* Smaller than the app-wide 22px `.stat .v`: three columns share a phone-
+   width card here (unlike every other `.stat-row`, which gets the full
+   page width), and these are already the secondary read next to the
+   hero's own giant day numeral above, not tiles competing for attention
+   in their own right. */
+.hero .stat-row .v { font-size: 17px; }
 
 /* ---------- wedding countdown (components/WeddingCountdown.tsx) ----------
    The Wedding hero's live millisecond countdown, "wire glint" composition
