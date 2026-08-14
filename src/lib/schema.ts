@@ -150,7 +150,7 @@ export const HEADERS: Record<string, string[]> = {
   ],
   [TAB.Stationery]: [
     "id", "category", "itemName", "quantity", "designStatus", "printStatus", "vendorSource", "dueDate",
-    "designCost", "printCostPerUnit", "notes", "createdAt", "updatedAt",
+    "designCost", "printCostPerUnit", "notes", "amountPaid", "createdAt", "updatedAt",
   ],
   [TAB.Moodboard]: ["id", "imageUrl", "caption", "sortOrder", "createdAt", "updatedAt"],
   [TAB.Decor]: [
@@ -159,22 +159,22 @@ export const HEADERS: Record<string, string[]> = {
   ],
   [TAB.Flowers]: [
     "id", "item", "florist", "costPerUnit", "quantity", "status", "flowersNeeded", "photoUrl", "notes",
-    "createdAt", "updatedAt",
+    "amountPaid", "createdAt", "updatedAt",
   ],
-  [TAB.Attire]: ["id", "occasion", "forPersonOrRole", "category", "photoUrl", "notes", "createdAt", "updatedAt"],
+  [TAB.Attire]: ["id", "occasion", "forPersonOrRole", "category", "photoUrls", "notes", "createdAt", "updatedAt"],
   [TAB.Accommodation]: [
     "id", "occasion", "guestName", "accommodationName", "roomNumber", "checkInDate", "checkInTime",
     "checkOutDate", "checkOutTime", "notes", "createdAt", "updatedAt",
   ],
   [TAB.Transportation]: [
     "id", "transportFor", "vendorName", "vendorContact", "pickupLocation", "dropoffLocation",
-    "pickupDate", "pickupTime", "notes", "createdAt", "updatedAt",
+    "pickupDate", "pickupTime", "notes", "cost", "amountPaid", "createdAt", "updatedAt",
   ],
   [TAB.Schedule]: [
     "id", "occasion", "kind", "time", "title", "location", "personInCharge", "notes",
     "createdAt", "updatedAt",
   ],
-  [TAB.Music]: ["id", "occasion", "moment", "song", "artist", "notes", "createdAt", "updatedAt"],
+  [TAB.Music]: ["id", "occasion", "moment", "song", "artist", "notes", "order", "createdAt", "updatedAt"],
   [TAB.Speeches]: ["id", "speaker", "role", "order", "notes", "createdAt", "updatedAt"],
   [TAB.Packing]: ["id", "occasion", "item", "category", "assignedTo", "packed", "createdAt", "updatedAt"],
   [TAB.ShotList]: [
@@ -214,7 +214,16 @@ const pn = (s: string | undefined): number => {
 const s = (v: string | undefined): string => (v ?? "").toString();
 const bool = (v: boolean): string => (v ? "TRUE" : "FALSE");
 const pbool = (v: string | undefined): boolean => s(v).toUpperCase() === "TRUE";
-const arr = (v: string[]): string => v.join("|");
+// Defensive against undefined, not just typed as string[]: a record written
+// to IndexedDB before a string[] field existed (e.g. AttireItem.photoUrls,
+// added after this build had already shipped) has no such property at all
+// at runtime, and this serializer runs on raw db.all() reads in sync.ts's
+// push path — a second, separate read site from bootstrap.ts's own
+// normalizeAttireItem() migration, which only covers the hydrate-on-load
+// path. Confirmed live: pushing pre-migration Attire rows during connect()
+// crashed here ("undefined is not an object (evaluating 'v.join')"), and
+// silently left the connection stuck mid-flight until a manual refresh.
+const arr = (v: string[] | undefined): string => (v ?? []).join("|");
 const parr = (v: string | undefined): string[] => (s(v) === "" ? [] : s(v).split("|"));
 
 // ---- Checklist: Tasks ----
@@ -375,7 +384,7 @@ export function rowToPartyGift(r: string[]): PartyGift {
 export function stationeryItemToRow(x: StationeryItem): string[] {
   return [
     x.id, x.category, x.itemName, num(x.quantity), x.designStatus, x.printStatus, x.vendorSource, x.dueDate,
-    num(x.designCost), num(x.printCostPerUnit), x.notes, x.createdAt, x.updatedAt,
+    num(x.designCost), num(x.printCostPerUnit), x.notes, num(x.amountPaid), x.createdAt, x.updatedAt,
   ];
 }
 export function rowToStationeryItem(r: string[]): StationeryItem {
@@ -384,7 +393,7 @@ export function rowToStationeryItem(r: string[]): StationeryItem {
     designStatus: (s(r[4]) || "NotStarted") as DesignStatus,
     printStatus: (s(r[5]) || "NotOrdered") as PrintStatus,
     vendorSource: s(r[6]), dueDate: s(r[7]), designCost: pn(r[8]), printCostPerUnit: pn(r[9]),
-    notes: s(r[10]), createdAt: s(r[11]), updatedAt: s(r[12]),
+    notes: s(r[10]), amountPaid: pn(r[11]), createdAt: s(r[12]), updatedAt: s(r[13]),
   };
 }
 
@@ -415,25 +424,25 @@ export function rowToDecorItem(r: string[]): DecorItem {
 export function flowerArrangementToRow(f: FlowerArrangement): string[] {
   return [
     f.id, f.item, f.florist, num(f.costPerUnit), num(f.quantity), f.status, f.flowersNeeded, f.photoUrl,
-    f.notes, f.createdAt, f.updatedAt,
+    f.notes, num(f.amountPaid), f.createdAt, f.updatedAt,
   ];
 }
 export function rowToFlowerArrangement(r: string[]): FlowerArrangement {
   return {
     id: s(r[0]), item: s(r[1]), florist: s(r[2]), costPerUnit: pn(r[3]), quantity: pn(r[4]),
     status: (s(r[5]) || "ToBeDecided") as DecorStatus, flowersNeeded: s(r[6]), photoUrl: s(r[7]),
-    notes: s(r[8]), createdAt: s(r[9]), updatedAt: s(r[10]),
+    notes: s(r[8]), amountPaid: pn(r[9]), createdAt: s(r[10]), updatedAt: s(r[11]),
   };
 }
 
 // ---- Attire & Makeup ----
 export function attireItemToRow(a: AttireItem): string[] {
-  return [a.id, a.occasion, a.forPersonOrRole, a.category, a.photoUrl, a.notes, a.createdAt, a.updatedAt];
+  return [a.id, a.occasion, a.forPersonOrRole, a.category, arr(a.photoUrls), a.notes, a.createdAt, a.updatedAt];
 }
 export function rowToAttireItem(r: string[]): AttireItem {
   return {
     id: s(r[0]), occasion: s(r[1]) as Occasion | "", forPersonOrRole: s(r[2]),
-    category: (s(r[3]) || "Attire") as AttireCategory, photoUrl: s(r[4]), notes: s(r[5]),
+    category: (s(r[3]) || "Attire") as AttireCategory, photoUrls: parr(r[4]), notes: s(r[5]),
     createdAt: s(r[6]), updatedAt: s(r[7]),
   };
 }
@@ -457,14 +466,14 @@ export function rowToAccommodationBooking(r: string[]): AccommodationBooking {
 export function transportBookingToRow(t: TransportBooking): string[] {
   return [
     t.id, t.transportFor, t.vendorName, t.vendorContact, t.pickupLocation, t.dropoffLocation,
-    t.pickupDate, t.pickupTime, t.notes, t.createdAt, t.updatedAt,
+    t.pickupDate, t.pickupTime, t.notes, num(t.cost), num(t.amountPaid), t.createdAt, t.updatedAt,
   ];
 }
 export function rowToTransportBooking(r: string[]): TransportBooking {
   return {
     id: s(r[0]), transportFor: s(r[1]), vendorName: s(r[2]), vendorContact: s(r[3]), pickupLocation: s(r[4]),
     dropoffLocation: s(r[5]), pickupDate: s(r[6]), pickupTime: s(r[7]), notes: s(r[8]),
-    createdAt: s(r[9]), updatedAt: s(r[10]),
+    cost: pn(r[9]), amountPaid: pn(r[10]), createdAt: s(r[11]), updatedAt: s(r[12]),
   };
 }
 
@@ -482,12 +491,12 @@ export function rowToScheduleItem(r: string[]): ScheduleItem {
 
 // ---- Music ----
 export function musicItemToRow(m: MusicItem): string[] {
-  return [m.id, m.occasion, m.moment, m.song, m.artist, m.notes, m.createdAt, m.updatedAt];
+  return [m.id, m.occasion, m.moment, m.song, m.artist, m.notes, num(m.order), m.createdAt, m.updatedAt];
 }
 export function rowToMusicItem(r: string[]): MusicItem {
   return {
     id: s(r[0]), occasion: s(r[1]) as Occasion | "", moment: s(r[2]), song: s(r[3]), artist: s(r[4]),
-    notes: s(r[5]), createdAt: s(r[6]), updatedAt: s(r[7]),
+    notes: s(r[5]), order: pn(r[6]), createdAt: s(r[7]), updatedAt: s(r[8]),
   };
 }
 

@@ -57,7 +57,12 @@ export function MusicSheet({ open, itemId, onClose }: Props) {
       notes,
     };
     if (editing) update(editing.id, patch);
-    else add(patch);
+    else {
+      // New songs land at the end of the play order — same next-slot
+      // assignment as SpeechSheet's.
+      const nextOrder = items.reduce((max, m) => Math.max(max, m.order), 0) + 1;
+      add({ ...patch, order: nextOrder });
+    }
     onClose();
   }
 

@@ -1,12 +1,12 @@
 // A slim, always-visible bar shown whenever demo mode is on, so it's obvious
 // you're looking at sample events — and obvious how to leave it.
-import { useDemo } from "../lib/demo";
+import { useDemo, SHOW_DEMO_INDICATORS } from "../lib/demo";
 import { setDemoMode } from "../stores/bootstrap";
 import { navigate } from "../router";
 
 export function DemoBanner() {
   const demo = useDemo((s) => s.demo);
-  if (!demo) return null;
+  if (!demo || !SHOW_DEMO_INDICATORS) return null;
   return (
     <div className="demobar" role="status">
       <span className="demobar__text">

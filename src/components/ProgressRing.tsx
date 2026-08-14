@@ -79,6 +79,7 @@ export function ProgressRing({
         position: "relative",
         width: size,
         height: size,
+        flexShrink: 0,
         borderRadius: "50%",
         ...(dotted
           ? { border: `${Math.max(2, stroke - 4)}px dotted var(--hairline)`, background: "transparent" }
@@ -100,10 +101,10 @@ export function ProgressRing({
         {center ??
           (showPct && (
             <>
-              <span style={{ fontSize: size * 0.26, fontWeight: 800, letterSpacing: "-0.02em", fontFamily: "var(--font-display)" }}>
+              <span style={{ fontSize: size * 0.26, fontWeight: 800, letterSpacing: "-0.02em", fontFamily: "var(--font-display)", lineHeight: 1 }}>
                 {Math.round(anim * 100)}%
               </span>
-              {label && <span style={{ fontSize: 11, color: "var(--muted)", fontWeight: 600 }}>{label}</span>}
+              {label && <span style={{ fontSize: 11, color: "var(--muted)", fontWeight: 600, marginTop: 3, lineHeight: 1 }}>{label}</span>}
             </>
           ))}
       </div>

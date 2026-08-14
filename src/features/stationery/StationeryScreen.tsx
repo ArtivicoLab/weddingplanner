@@ -9,7 +9,7 @@ import { IconPlus } from "../../components/icons";
 import { useStationery } from "../../stores/useStationery";
 import { useSettings } from "../../stores/useSettings";
 import { onActivateKey } from "../../lib/a11y";
-import { money } from "../../lib/ui";
+import { money, stationeryItemCost, stationeryPaidInFull, totalStationeryCost, totalStationeryPaid } from "../../lib/ui";
 import type { DesignStatus, PrintStatus, StationeryItem } from "../../lib/types";
 import { StationerySheet } from "./StationerySheet";
 
@@ -36,10 +36,6 @@ const PRINT_STATUS_COLOR: Record<PrintStatus, string> = {
   Printed: "var(--success)",
 };
 
-function itemTotal(item: StationeryItem): number {
-  return (item.designCost || 0) + (item.printCostPerUnit || 0) * (item.quantity || 0);
-}
-
 export function StationeryScreen() {
   const { items } = useStationery();
   const { currency } = useSettings();
@@ -49,6 +45,8 @@ export function StationeryScreen() {
 
   const printedCount = useMemo(() => items.filter((i) => i.printStatus === "Printed").length, [items]);
   const progress = items.length > 0 ? printedCount / items.length : 0;
+  const totalCost = useMemo(() => totalStationeryCost(items), [items]);
+  const totalPaid = useMemo(() => totalStationeryPaid(items), [items]);
 
   const grouped = useMemo(() => {
     const m = new Map<string, StationeryItem[]>();
@@ -101,6 +99,21 @@ export function StationeryScreen() {
             </div>
           </div>
 
+          <div className="stat-row" style={{ marginBottom: 8 }} data-tour="stationery-stats">
+            <div className="card stat">
+              <div className="k">Total cost</div>
+              <div className="v">{money(totalCost, currency)}</div>
+            </div>
+            <div className="card stat">
+              <div className="k">Paid so far</div>
+              <div className="v">{money(totalPaid, currency)}</div>
+            </div>
+          </div>
+          <p className="muted fs-13" style={{ marginTop: 0, marginBottom: "var(--sp-4)" }}>
+            Amount paid counts toward Total Spent on the Budget page automatically. No need to log it as a
+            separate expense too.
+          </p>
+
           <div style={{ display: "flex", gap: 12, marginBottom: "var(--sp-4)", flexWrap: "wrap" }}>
             <button className="btn btn--primary btn--auto" data-tour="stationery-add" onClick={openAdd}>
               <IconPlus size={16} /> Add Item
@@ -131,6 +144,7 @@ export function StationeryScreen() {
 }
 
 function StationeryRow({ item, currency, onOpen }: { item: StationeryItem; currency: string; onOpen: () => void }) {
+  const lineTotal = stationeryItemCost(item);
   return (
     <div className="task" role="button" tabIndex={0} style={{ cursor: "pointer" }} onClick={onOpen} onKeyDown={onActivateKey(onOpen)}>
       <span className="task__body">
@@ -147,7 +161,17 @@ function StationeryRow({ item, currency, onOpen }: { item: StationeryItem; curre
           {item.quantity > 0 && <span className="muted fs-13">Qty {item.quantity}</span>}
         </span>
       </span>
-      <span style={{ fontWeight: 700, flex: "none" }}>{money(itemTotal(item), currency)}</span>
+      {lineTotal > 0 && (
+        <span style={{ display: "flex", flexDirection: "column", alignItems: "flex-end", flex: "none" }}>
+          <span style={{ fontWeight: 700 }}>{money(lineTotal, currency)}</span>
+          <span
+            className="fs-12"
+            style={{ color: stationeryPaidInFull(item) ? "var(--success)" : item.amountPaid > 0 ? "var(--warn)" : "var(--muted)" }}
+          >
+            {stationeryPaidInFull(item) ? "Paid in full" : item.amountPaid > 0 ? `${money(item.amountPaid, currency)} paid` : "Not paid yet"}
+          </span>
+        </span>
+      )}
     </div>
   );
 }

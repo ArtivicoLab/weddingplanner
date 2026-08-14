@@ -5,6 +5,6 @@ export const useAttire = createCrud<AttireItem>("attireItems", () => ({
   occasion: "",
   forPersonOrRole: "",
   category: "Attire",
-  photoUrl: "",
+  photoUrls: [],
   notes: "",
 }));

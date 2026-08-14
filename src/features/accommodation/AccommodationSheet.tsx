@@ -13,10 +13,11 @@ import { OCCASIONS, OCCASION_LABEL, type Occasion } from "../../lib/types";
 interface Props {
   open: boolean;
   bookingId: string | null;
+  initialOccasion?: Occasion | "";
   onClose: () => void;
 }
 
-export function AccommodationSheet({ open, bookingId, onClose }: Props) {
+export function AccommodationSheet({ open, bookingId, initialOccasion, onClose }: Props) {
   const { items, add, update, remove } = useAccommodation();
   const { items: guests } = useGuests();
   const { show } = useToast();
@@ -46,7 +47,7 @@ export function AccommodationSheet({ open, bookingId, onClose }: Props) {
       setCheckOutTime(editing.checkOutTime);
       setNotes(editing.notes);
     } else {
-      setOccasion("");
+      setOccasion(initialOccasion ?? "");
       setGuestName("");
       setAccommodationName("");
       setRoomNumber("");
@@ -57,7 +58,7 @@ export function AccommodationSheet({ open, bookingId, onClose }: Props) {
       setNotes("");
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, bookingId]);
+  }, [open, bookingId, initialOccasion]);
 
   const canSave = accommodationName.trim() !== "" || guestName.trim() !== "";
 

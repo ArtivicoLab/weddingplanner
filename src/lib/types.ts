@@ -369,6 +369,10 @@ export interface StationeryItem {
   designCost: number;
   printCostPerUnit: number;
   notes: string;
+  amountPaid: number; // toward designCost + printCostPerUnit * quantity —
+  // same "real money out the door regardless of status" treatment as
+  // Vendor.totalPaid/DecorItem.amountPaid, see totalStationeryPaid's doc
+  // comment (lib/ui.ts)
   createdAt: string;
   updatedAt: string;
 }
@@ -423,6 +427,9 @@ export interface FlowerArrangement {
   flowersNeeded: string; // free text, e.g. "Roses, Peonies"
   photoUrl: string;
   notes: string;
+  amountPaid: number; // toward costPerUnit * quantity — same "real money out
+  // the door regardless of status" treatment as Vendor.totalPaid/DecorItem.amountPaid,
+  // see totalFlowerPaid's doc comment (lib/ui.ts)
   createdAt: string;
   updatedAt: string;
 }
@@ -437,7 +444,7 @@ export interface AttireItem {
   occasion: Occasion | "";
   forPersonOrRole: string; // free text — a name or a WeddingPartyMember role
   category: AttireCategory;
-  photoUrl: string;
+  photoUrls: string[]; // multiple design/inspo photos per item, not just one
   notes: string;
   createdAt: string;
   updatedAt: string;
@@ -474,6 +481,9 @@ export interface TransportBooking {
   dropoffLocation: string;
   pickupDate: string;
   pickupTime: string;
+  cost: number; // flat fee for this booking, no per-unit quantity like Decor/Flowers
+  amountPaid: number; // toward cost — same "real money out the door regardless
+  // of status" treatment as Vendor.totalPaid/DecorItem.amountPaid, see totalTransportPaid's doc
   notes: string;
   createdAt: string;
   updatedAt: string;
@@ -510,6 +520,10 @@ export interface MusicItem {
   song: string;
   artist: string;
   notes: string;
+  order: number; // play-order position, 1-based — same swap-adjacent
+  // reorder pattern as Speech.order / Wedding Party's Aisle Order; drives
+  // the Music screen's within-occasion sequence AND the Dashboard
+  // soundtrack credits roll
   createdAt: string;
   updatedAt: string;
 }

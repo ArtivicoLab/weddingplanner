@@ -1,7 +1,9 @@
 // Add/edit sheet for a single Speech.
 import { useEffect, useMemo, useState } from "react";
 import { BottomSheet } from "../../components/BottomSheet";
+import { GuestPicker } from "../../components/GuestPicker";
 import { useSpeeches } from "../../stores/useSpeeches";
+import { useGuests } from "../../stores/useGuests";
 import { confirmDialog } from "../../stores/useConfirm";
 import { useToast } from "../../stores/useToast";
 
@@ -13,6 +15,7 @@ interface Props {
 
 export function SpeechSheet({ open, speechId, onClose }: Props) {
   const { items: speeches, add, update, remove } = useSpeeches();
+  const { items: guests } = useGuests();
   const { show } = useToast();
 
   const editing = useMemo(
@@ -68,6 +71,7 @@ export function SpeechSheet({ open, speechId, onClose }: Props) {
 
   return (
     <BottomSheet open={open} title={editing ? "Edit Speech" : "Add Speech"} onClose={onClose}>
+      <GuestPicker guests={guests} label="Or pick from your guests" onPick={(g) => setSpeaker(g.name)} />
       <div className="field">
         <label className="field__label" htmlFor="speech-speaker">Speaker</label>
         <input id="speech-speaker" className="input" autoFocus value={speaker} onChange={(e) => setSpeaker(e.target.value)} placeholder="Name" />

@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from "react";
 import { BottomSheet } from "../../components/BottomSheet";
 import { GuestPicker } from "../../components/GuestPicker";
 import { ImageUrlField } from "../../components/ImageUrlField";
+import { IconPlus, IconTrash } from "../../components/icons";
 import { useAttire } from "../../stores/useAttire";
 import { useGuests } from "../../stores/useGuests";
 import { confirmDialog } from "../../stores/useConfirm";
@@ -25,7 +26,7 @@ export function AttireSheet({ open, itemId, onClose }: Props) {
   const [occasion, setOccasion] = useState<Occasion | "">("");
   const [forPersonOrRole, setForPersonOrRole] = useState("");
   const [category, setCategory] = useState<AttireCategory>("Attire");
-  const [photoUrl, setPhotoUrl] = useState("");
+  const [photoUrls, setPhotoUrls] = useState<string[]>([]);
   const [notes, setNotes] = useState("");
 
   useEffect(() => {
@@ -34,13 +35,13 @@ export function AttireSheet({ open, itemId, onClose }: Props) {
       setOccasion(editing.occasion);
       setForPersonOrRole(editing.forPersonOrRole);
       setCategory(editing.category);
-      setPhotoUrl(editing.photoUrl);
+      setPhotoUrls(editing.photoUrls);
       setNotes(editing.notes);
     } else {
       setOccasion("");
       setForPersonOrRole("");
       setCategory("Attire");
-      setPhotoUrl("");
+      setPhotoUrls([]);
       setNotes("");
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -54,7 +55,7 @@ export function AttireSheet({ open, itemId, onClose }: Props) {
       occasion,
       forPersonOrRole: forPersonOrRole.trim(),
       category,
-      photoUrl: photoUrl.trim(),
+      photoUrls: photoUrls.map((u) => u.trim()).filter(Boolean),
       notes,
     };
     if (editing) update(editing.id, patch);
@@ -110,7 +111,46 @@ export function AttireSheet({ open, itemId, onClose }: Props) {
         </select>
       </div>
 
-      <ImageUrlField id="attire-photo" label="Photo URL" value={photoUrl} onChange={setPhotoUrl} />
+      <div className="field">
+        <label className="field__label">Photos</label>
+        {photoUrls.map((url, i) => (
+          <div key={i} style={{ display: "flex", gap: 8, alignItems: "flex-start", marginBottom: 12 }}>
+            <div style={{ flex: 1 }}>
+              <ImageUrlField
+                id={`attire-photo-${i}`}
+                label={`Photo ${i + 1}`}
+                value={url}
+                onChange={(v) => setPhotoUrls((prev) => prev.map((u, j) => (j === i ? v : u)))}
+              />
+              {url.trim() && (
+                <div
+                  style={{
+                    width: "100%",
+                    aspectRatio: "16 / 9",
+                    borderRadius: "var(--r-input)",
+                    overflow: "hidden",
+                    background: "var(--surface-2)",
+                    marginTop: 8,
+                  }}
+                >
+                  <img src={url.trim()} alt="" style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }} />
+                </div>
+              )}
+            </div>
+            <button
+              className="icon-btn"
+              style={{ marginTop: 28 }}
+              aria-label={`Remove photo ${i + 1}`}
+              onClick={() => setPhotoUrls((prev) => prev.filter((_, j) => j !== i))}
+            >
+              <IconTrash size={16} />
+            </button>
+          </div>
+        ))}
+        <button className="btn btn--ghost btn--auto" onClick={() => setPhotoUrls((prev) => [...prev, ""])}>
+          <IconPlus size={14} /> Add another photo
+        </button>
+      </div>
 
       <div className="field">
         <label className="field__label" htmlFor="attire-notes">Notes</label>

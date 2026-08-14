@@ -8,13 +8,15 @@ import { NAV, SETTINGS_ITEM, ROUTE_LABELS } from "../nav";
 import { IconWedding, IconCompass, IconPauseCircle, IconPlayCircle, IconChevronDown, IconChevronUp } from "./icons";
 import { useSync } from "../stores/useSync";
 import { useSettings } from "../stores/useSettings";
-import { useDemo } from "../lib/demo";
+import { useDemo, SHOW_DEMO_INDICATORS } from "../lib/demo";
 import { useLiveFeed, type FeedItem } from "../stores/useLiveFeed";
 import { useVenueOptions } from "../stores/useVenueOptions";
 import { useVendors } from "../stores/useVendors";
 import { useExpenses } from "../stores/useExpenses";
 import { useContributors } from "../stores/useContributors";
 import { useAppointments } from "../stores/useAppointments";
+import { useAccommodation } from "../stores/useAccommodation";
+import { useTransportation } from "../stores/useTransportation";
 import { useVendorQuestions } from "../stores/useVendorQuestions";
 import { useGuests } from "../stores/useGuests";
 import { useRooms } from "../stores/useRooms";
@@ -22,8 +24,28 @@ import { useRegistry } from "../stores/useRegistry";
 import { useTasks } from "../stores/useTasks";
 import { useMenu } from "../stores/useMenu";
 import { useMoodboard } from "../stores/useMoodboard";
+import { useMusic } from "../stores/useMusic";
+import { useSpeeches } from "../stores/useSpeeches";
+import { useGiftsReceived } from "../stores/useGiftsReceived";
+import { useOccasionProfiles } from "../stores/useOccasionProfiles";
 import { useDecor } from "../stores/useDecor";
-import { money, moneyCompact, totalVendorPaid, totalContributed, totalFinalMenuCost, totalDecorPaid, totalDecorCost } from "../lib/ui";
+import { useFlowers } from "../stores/useFlowers";
+import { useStationery } from "../stores/useStationery";
+import {
+  money,
+  moneyCompact,
+  totalVendorPaid,
+  totalContributed,
+  totalFinalMenuCost,
+  totalDecorPaid,
+  totalDecorCost,
+  totalFlowerPaid,
+  totalFlowerCost,
+  totalStationeryPaid,
+  totalStationeryCost,
+  totalTransportPaid,
+  totalTransportCost,
+} from "../lib/ui";
 import { SidebarCountdown } from "./SidebarCountdown";
 import { BloomingFlower } from "./BloomingFlower";
 import { openCoachTour } from "../stores/useCoachTour";
@@ -62,18 +84,46 @@ export function Sidebar({ active }: { active: Route }) {
   const vendorItems = useVendors((s) => s.items);
   const vendorCount = vendorItems.length;
   const moodboardCount = useMoodboard((s) => s.items.length);
+  const musicCount = useMusic((s) => s.items.length);
+  const speechCount = useSpeeches((s) => s.items.length);
+  const giftsReceivedItems = useGiftsReceived((s) => s.items);
+  const giftsThankedCount = giftsReceivedItems.filter((g) => g.thankYouSent).length;
   const expenses = useExpenses((s) => s.items);
+  // Engagement/Bridal Shower/Bachelor(ette)/Honeymoon each spend from the
+  // same real Expense collection (occasion-tagged), already fully counted
+  // in totalSpent below — this is just a per-occasion slice of it for the
+  // badge, same "spent of budget" shape as the money badges above.
+  const occasionProfiles = useOccasionProfiles((s) => s.items);
+  const occasionSpent = (occasion: string) =>
+    expenses.filter((e) => e.occasion === occasion).reduce((a, e) => a + (e.amount || 0), 0);
+  const occasionBudget = (occasion: string) => occasionProfiles.find((p) => p.occasion === occasion)?.budget ?? 0;
   const menuItems = useMenu((s) => s.items);
   const menuFinalCost = totalFinalMenuCost(menuItems);
   const decorItems = useDecor((s) => s.items);
   const decorPaid = totalDecorPaid(decorItems);
   const decorCost = totalDecorCost(decorItems);
+  const flowerItems = useFlowers((s) => s.items);
+  const flowerPaid = totalFlowerPaid(flowerItems);
+  const flowerCost = totalFlowerCost(flowerItems);
+  const stationeryItems = useStationery((s) => s.items);
+  const stationeryPaid = totalStationeryPaid(stationeryItems);
+  const stationeryCost = totalStationeryCost(stationeryItems);
+  const transportItems = useTransportation((s) => s.items);
+  const transportPaid = totalTransportPaid(transportItems);
+  const transportCost = totalTransportCost(transportItems);
   // Same combined formula as Dashboard/Budget's own totalSpent (see
-  // totalVendorPaid's, totalFinalMenuCost's, and totalDecorPaid's doc
+  // totalVendorPaid's, totalFinalMenuCost's, totalDecorPaid's,
+  // totalFlowerPaid's, totalStationeryPaid's, and totalTransportPaid's doc
   // comments) — this badge would silently disagree with both if it only
   // counted the expense log.
   const totalSpent =
-    expenses.reduce((a, e) => a + (e.amount || 0), 0) + totalVendorPaid(vendorItems) + menuFinalCost + decorPaid;
+    expenses.reduce((a, e) => a + (e.amount || 0), 0) +
+    totalVendorPaid(vendorItems) +
+    menuFinalCost +
+    decorPaid +
+    flowerPaid +
+    stationeryPaid +
+    transportPaid;
   // Both occasions combined, not whichever one happens to be toggled on the
   // Menu screen right now — same reasoning as Seating's own combined badge
   // below (the sidebar has no view into that screen-local toggle).
@@ -84,6 +134,8 @@ export function Sidebar({ active }: { active: Route }) {
   // denominator would otherwise disagree with both.
   const totalAvailable = totalBudget + totalContributed(contributorItems);
   const appointmentCount = useAppointments((s) => s.items.length);
+  const accommodationCount = useAccommodation((s) => s.items.length);
+  const transportationCount = transportItems.length;
   const questions = useVendorQuestions((s) => s.items);
   const questionCount = questions.length;
   const answeredCount = questions.filter((q) => q.status === "Answered").length;
@@ -140,7 +192,7 @@ export function Sidebar({ active }: { active: Route }) {
       <div className="sidebar__brand">
         <img src="/favicon-96x96.png" alt="" aria-hidden width={26} height={26} className="sidebar__brandimg" />
         <span className="sidebar__brandname">Wedding Planner</span>
-        {demo && <span className="brand-demo" data-tour="demo-badge">Demo</span>}
+        {demo && SHOW_DEMO_INDICATORS && <span className="brand-demo" data-tour="demo-badge">Demo</span>}
       </div>
       {/* .sidebar__mid exists so the Live panel can float OVER the bottom of
           the nav scroll (translucent, frosted) instead of docking below it —
@@ -189,11 +241,74 @@ export function Sidebar({ active }: { active: Route }) {
                     {moodboardCount}
                   </span>
                 )}
+                {route === "music" && musicCount > 0 && (
+                  <span
+                    className="sidebar__badge"
+                    data-tour="music-sidebar-badge"
+                    title={`${musicCount} song${musicCount === 1 ? "" : "s"} on the playlist`}
+                  >
+                    {musicCount}
+                  </span>
+                )}
+                {route === "speeches" && speechCount > 0 && (
+                  <span
+                    className="sidebar__badge"
+                    data-tour="speeches-sidebar-badge"
+                    title={`${speechCount} speech${speechCount === 1 ? "" : "es"} or reading${speechCount === 1 ? "" : "s"} lined up`}
+                  >
+                    {speechCount}
+                  </span>
+                )}
+                {route === "giftsreceived" && giftsReceivedItems.length > 0 && (
+                  <span
+                    className="sidebar__badge"
+                    data-tour="giftsreceived-sidebar-badge"
+                    title={`${giftsThankedCount} of ${giftsReceivedItems.length} thank-you${giftsReceivedItems.length === 1 ? "" : "s"} sent`}
+                  >
+                    {giftsThankedCount}/{giftsReceivedItems.length}
+                  </span>
+                )}
+                {route === "engagement" && occasionBudget("Engagement") > 0 && (
+                  <span
+                    className="sidebar__badge"
+                    data-tour="engagement-sidebar-badge"
+                    title={`${money(occasionSpent("Engagement"), currency)} spent of ${money(occasionBudget("Engagement"), currency)} budget`}
+                  >
+                    {moneyCompact(occasionSpent("Engagement"), currency)}/{moneyCompact(occasionBudget("Engagement"), currency)}
+                  </span>
+                )}
+                {route === "bridalshower" && occasionBudget("BridalShower") > 0 && (
+                  <span
+                    className="sidebar__badge"
+                    data-tour="bridalshower-sidebar-badge"
+                    title={`${money(occasionSpent("BridalShower"), currency)} spent of ${money(occasionBudget("BridalShower"), currency)} budget`}
+                  >
+                    {moneyCompact(occasionSpent("BridalShower"), currency)}/{moneyCompact(occasionBudget("BridalShower"), currency)}
+                  </span>
+                )}
+                {route === "bachelorette" && occasionBudget("Bachelorette") > 0 && (
+                  <span
+                    className="sidebar__badge"
+                    data-tour="bachelorette-sidebar-badge"
+                    title={`${money(occasionSpent("Bachelorette"), currency)} spent of ${money(occasionBudget("Bachelorette"), currency)} budget`}
+                  >
+                    {moneyCompact(occasionSpent("Bachelorette"), currency)}/{moneyCompact(occasionBudget("Bachelorette"), currency)}
+                  </span>
+                )}
+                {route === "honeymoon" && occasionBudget("Honeymoon") > 0 && (
+                  <span
+                    className="sidebar__badge"
+                    data-tour="honeymoon-sidebar-badge"
+                    title={`${money(occasionSpent("Honeymoon"), currency)} spent of ${money(occasionBudget("Honeymoon"), currency)} budget`}
+                  >
+                    {moneyCompact(occasionSpent("Honeymoon"), currency)}/{moneyCompact(occasionBudget("Honeymoon"), currency)}
+                  </span>
+                )}
                 {route === "budget" && totalBudget > 0 && (
                   <span
                     className="sidebar__badge"
                     data-tour="budget-sidebar-badge"
-                    title={`${money(totalSpent, currency)} spent of ${money(totalAvailable, currency)} available (includes vendor payments, final menu cost, decor payments, and pledged contributions)`}
+                    title={`${money(totalSpent, currency)} spent of ${money(totalAvailable, currency)} available (includes vendor payments, final menu cost, decor payments, flower payments, stationery payments, transportation payments, and pledged contributions)`}
                   >
                     {moneyCompact(totalSpent, currency)}/{moneyCompact(totalAvailable, currency)}
                   </span>
@@ -216,6 +331,24 @@ export function Sidebar({ active }: { active: Route }) {
                     {moneyCompact(decorPaid, currency)}/{moneyCompact(decorCost, currency)}
                   </span>
                 )}
+                {route === "flowers" && flowerCost > 0 && (
+                  <span
+                    className="sidebar__badge"
+                    data-tour="flowers-sidebar-badge"
+                    title={`${money(flowerPaid, currency)} paid of ${money(flowerCost, currency)} total flower cost`}
+                  >
+                    {moneyCompact(flowerPaid, currency)}/{moneyCompact(flowerCost, currency)}
+                  </span>
+                )}
+                {route === "stationery" && stationeryCost > 0 && (
+                  <span
+                    className="sidebar__badge"
+                    data-tour="stationery-sidebar-badge"
+                    title={`${money(stationeryPaid, currency)} paid of ${money(stationeryCost, currency)} total stationery cost`}
+                  >
+                    {moneyCompact(stationeryPaid, currency)}/{moneyCompact(stationeryCost, currency)}
+                  </span>
+                )}
                 {route === "appointments" && appointmentCount > 0 && (
                   <span
                     className="sidebar__badge"
@@ -223,6 +356,33 @@ export function Sidebar({ active }: { active: Route }) {
                     title={`${appointmentCount} appointment${appointmentCount === 1 ? "" : "s"} scheduled`}
                   >
                     {appointmentCount}
+                  </span>
+                )}
+                {route === "accommodation" && accommodationCount > 0 && (
+                  <span
+                    className="sidebar__badge"
+                    data-tour="accommodation-sidebar-badge"
+                    title={`${accommodationCount} booking${accommodationCount === 1 ? "" : "s"} in the room block`}
+                  >
+                    {accommodationCount}
+                  </span>
+                )}
+                {route === "transportation" && transportCost > 0 && (
+                  <span
+                    className="sidebar__badge"
+                    data-tour="transportation-sidebar-badge"
+                    title={`${money(transportPaid, currency)} paid of ${money(transportCost, currency)} total transportation cost`}
+                  >
+                    {moneyCompact(transportPaid, currency)}/{moneyCompact(transportCost, currency)}
+                  </span>
+                )}
+                {route === "transportation" && transportCost === 0 && transportationCount > 0 && (
+                  <span
+                    className="sidebar__badge"
+                    data-tour="transportation-sidebar-badge"
+                    title={`${transportationCount} ride${transportationCount === 1 ? "" : "s"} booked`}
+                  >
+                    {transportationCount}
                   </span>
                 )}
                 {route === "vendorquestions" && questionCount > 0 && (

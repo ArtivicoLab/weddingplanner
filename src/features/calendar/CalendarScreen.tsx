@@ -11,6 +11,7 @@ import { useSettings } from "../../stores/useSettings";
 import { useAppointments } from "../../stores/useAppointments";
 import { useCalendarEntries } from "../../stores/useCalendarEntries";
 import { useAccommodation } from "../../stores/useAccommodation";
+import { useTransportation } from "../../stores/useTransportation";
 import { confirmDialog } from "../../stores/useConfirm";
 import { useToast } from "../../stores/useToast";
 import { TaskSheet } from "../tasks/TaskSheet";
@@ -18,7 +19,7 @@ import { Checkbox } from "../../components/Checkbox";
 import { EmptyState } from "../../components/EmptyState";
 import { PageTourButton } from "../../components/PageTourButton";
 import { navigate } from "../../router";
-import { IconChevronLeft, IconChevron, IconChevronDown, IconChevronUp, IconPlus, IconWedding, IconAppointments } from "../../components/icons";
+import { IconChevronLeft, IconChevron, IconChevronDown, IconChevronUp, IconPlus, IconWedding, IconAppointments, IconTransportation } from "../../components/icons";
 import {
   addMonthsISO,
   dayNum,
@@ -36,7 +37,7 @@ import {
   formatTimeOfDay,
 } from "../../lib/dates";
 import { PRIORITY_COLOR, PRIORITY_LABEL } from "../../lib/ui";
-import { PRIORITIES, type AccommodationBooking, type Task } from "../../lib/types";
+import { PRIORITIES, type AccommodationBooking, type Task, type TransportBooking } from "../../lib/types";
 
 // Distinct dot colors for the extra date sources this screen overlays on top
 // of task-priority dots — reusing existing tokens rather than inventing new
@@ -47,6 +48,9 @@ import { PRIORITIES, type AccommodationBooking, type Task } from "../../lib/type
 const APPOINTMENT_DOT_COLOR = "var(--accent-2)";
 const CALENDAR_ENTRY_DOT_COLOR = "var(--cat-teal)";
 const ACCOMMODATION_DOT_COLOR = "var(--cat-sky)";
+// Matches Transportation's own sidebar icon color (nav.tsx), same reasoning
+// as ACCOMMODATION_DOT_COLOR above.
+const TRANSPORT_DOT_COLOR = "var(--cat-slate)";
 
 interface AccommodationEvent {
   booking: AccommodationBooking;
@@ -84,11 +88,13 @@ export function CalendarScreen() {
   const { items: appointments } = useAppointments();
   const { items: calendarEntries, add: addCalendarEntry, update: updateCalendarEntry, remove: removeCalendarEntry } = useCalendarEntries();
   const { items: accommodationBookings } = useAccommodation();
+  const { items: transportBookings } = useTransportation();
   const { show: showToast } = useToast();
 
   const [anchor, setAnchor] = useState(todayISO());
   const [addOpen, setAddOpen] = useState(false);
   const [addDueDate, setAddDueDate] = useState<string | null>(null);
+  const [editTaskId, setEditTaskId] = useState<string | null>(null);
   const [showDone, setShowDone] = useState(false);
 
   const today = todayISO();
@@ -157,6 +163,19 @@ export function CalendarScreen() {
     return m;
   }, [accommodationEvents]);
 
+  // One event per booking's pickup date — same "date-bearing item gets its
+  // own marker" treatment as every other source on this screen.
+  const transportByDate = useMemo(() => {
+    const m = new Map<string, TransportBooking[]>();
+    for (const t of transportBookings) {
+      if (!t.pickupDate) continue;
+      if (!m.has(t.pickupDate)) m.set(t.pickupDate, []);
+      m.get(t.pickupDate)!.push(t);
+    }
+    for (const list of m.values()) list.sort((a, b) => (a.pickupTime || "").localeCompare(b.pickupTime || ""));
+    return m;
+  }, [transportBookings]);
+
   const monthStart = gridDates.find((d) => inSameMonth(d, anchor)) ?? anchor;
   const monthEnd = [...gridDates].reverse().find((d) => inSameMonth(d, anchor)) ?? anchor;
 
@@ -192,6 +211,15 @@ export function CalendarScreen() {
         .sort((a, b) => (a.date === b.date ? (a.time || "").localeCompare(b.time || "") : a.date < b.date ? -1 : 1)),
     [accommodationEvents, monthStart, monthEnd]
   );
+  const monthTransport = useMemo(
+    () =>
+      transportBookings
+        .filter((t) => t.pickupDate && t.pickupDate >= monthStart && t.pickupDate <= monthEnd)
+        .sort((a, b) =>
+          a.pickupDate === b.pickupDate ? (a.pickupTime || "").localeCompare(b.pickupTime || "") : a.pickupDate < b.pickupDate ? -1 : 1
+        ),
+    [transportBookings, monthStart, monthEnd]
+  );
   // The rail's "Agenda" list used to be tasks-only, silently dropping every
   // appointment/extra-entry due this month even though the grid above
   // already merges all three per day — same data, two views, only one of
@@ -207,7 +235,7 @@ export function CalendarScreen() {
       sub: format(fromISO(t.dueDate), "MMM d"),
       right: dueLabel(t.dueDate, today),
       done: t.status === "Complete" || t.status === "Cancelled",
-      onClick: () => openAddOn(t.dueDate),
+      onClick: () => openTask(t.id),
     })),
     ...monthAppointments.map((a) => ({
       key: `a-${a.id}`,
@@ -227,7 +255,7 @@ export function CalendarScreen() {
       sub: format(fromISO(c.dueDate), "MMM d"),
       right: dueLabel(c.dueDate, today),
       done: c.done,
-      onClick: () => openAddOn(c.dueDate),
+      onClick: () => updateCalendarEntry(c.id, { done: !c.done }),
     })),
     ...monthAccommodation.map((e) => ({
       key: `ac-${e.booking.id}-${e.kind}`,
@@ -239,8 +267,21 @@ export function CalendarScreen() {
       done: false,
       onClick: () => navigate("accommodation"),
     })),
+    ...monthTransport.map((t) => ({
+      key: `tr-${t.id}`,
+      date: t.pickupDate,
+      ringColor: TRANSPORT_DOT_COLOR,
+      title: t.transportFor || "Transportation booking",
+      sub: `${format(fromISO(t.pickupDate), "MMM d")}${t.pickupTime ? ` · ${formatTimeOfDay(t.pickupTime)}` : ""}`,
+      right: "Pickup",
+      done: false,
+      onClick: () => navigate("transportation"),
+    })),
   ].sort((a, b) => (a.date === b.date ? 0 : a.date < b.date ? -1 : 1));
-  const activeAgendaRows = agendaRows.filter((r) => !r.done);
+  // Capped like the Dashboard's own "Coming up" list (same .slice(0, 5)) —
+  // a busy month could otherwise stretch this rail card well past the grid
+  // beside it.
+  const activeAgendaRows = agendaRows.filter((r) => !r.done).slice(0, 5);
   const doneAgendaRows = agendaRows.filter((r) => r.done);
 
   // No wedding date set yet: tapping ANY day offers to set it right there
@@ -268,7 +309,18 @@ export function CalendarScreen() {
         return;
       }
     }
+    setEditTaskId(null);
     setAddDueDate(date);
+    setAddOpen(true);
+  }
+
+  // Tapping a task in the Agenda used to fall through to openAddOn above,
+  // which opens a blank "add a task due this day" form — never the task you
+  // actually tapped, so there was no way to mark one complete from here at
+  // all (confirmed live: "where do people mark them as completed"). This
+  // opens that exact task instead, landing on its Status field.
+  function openTask(id: string) {
+    setEditTaskId(id);
     setAddOpen(true);
   }
 
@@ -296,6 +348,7 @@ export function CalendarScreen() {
             className="btn btn--primary btn--auto"
             data-tour="cal-add"
             onClick={() => {
+              setEditTaskId(null);
               setAddDueDate(null);
               setAddOpen(true);
             }}
@@ -335,6 +388,10 @@ export function CalendarScreen() {
             <span className="dotchip__dot" style={{ background: ACCOMMODATION_DOT_COLOR }} />
             Check-in / Check-out
           </span>
+          <span className="dotchip">
+            <IconTransportation size={11} style={{ color: TRANSPORT_DOT_COLOR }} />
+            Transportation
+          </span>
         </div>
       </div>
 
@@ -358,37 +415,49 @@ export function CalendarScreen() {
                     const dayAppts = appointmentsByDate.get(d) ?? [];
                     const dayEntries = entriesByDate.get(d) ?? [];
                     const dayAccommodation = accommodationByDate.get(d) ?? [];
+                    const dayTransport = transportByDate.get(d) ?? [];
                     // One merged, labeled line per item — tasks first (the
                     // primary content), then time-sorted appointments, then
-                    // extra entries, then accommodation check-ins/outs. Every
-                    // day cell is the same fixed height (see .calcell), so a
-                    // busy day scrolls its own item list internally
-                    // (.calcell__evts) instead of growing the whole week row
-                    // or hiding items behind "+N more" — nothing here is
-                    // ever capped or sliced.
+                    // extra entries, then accommodation check-ins/outs, then
+                    // transportation pickups. Every day cell is the same
+                    // fixed height (see .calcell), so a busy day scrolls its
+                    // own item list internally (.calcell__evts) instead of
+                    // growing the whole week row or hiding items behind
+                    // "+N more" — nothing here is ever capped or sliced.
                     const lines = [
                       ...dayTasks.map((t) => ({
                         key: `t-${t.id}`,
                         color: PRIORITY_COLOR[t.priority],
+                        icon: undefined as React.ReactNode,
                         text: t.task || "Untitled task",
                         done: t.status === "Complete",
                       })),
                       ...dayAppts.map((a) => ({
                         key: `a-${a.id}`,
                         color: APPOINTMENT_DOT_COLOR,
+                        icon: undefined as React.ReactNode,
                         text: `${a.time ? `${formatTimeOfDay(a.time)} ` : ""}${a.title || "Appointment"}`,
                         done: false,
                       })),
                       ...dayEntries.map((c) => ({
                         key: `e-${c.id}`,
                         color: CALENDAR_ENTRY_DOT_COLOR,
+                        icon: undefined as React.ReactNode,
                         text: c.title || "Reminder",
                         done: c.done,
                       })),
                       ...dayAccommodation.map((e) => ({
                         key: `ac-${e.booking.id}-${e.kind}`,
                         color: ACCOMMODATION_DOT_COLOR,
+                        icon: undefined as React.ReactNode,
                         text: `${e.time ? `${formatTimeOfDay(e.time)} ` : ""}${e.kind === "checkin" ? "Check-in" : "Check-out"}: ${e.booking.accommodationName || "Accommodation"}`,
+                        done: false,
+                      })),
+                      ...dayTransport.map((t) => ({
+                        key: `tr-${t.id}`,
+                        color: TRANSPORT_DOT_COLOR,
+                        icon: <IconTransportation size={11} style={{ color: TRANSPORT_DOT_COLOR }} /> as React.ReactNode,
+                        text: `${t.pickupTime ? `${formatTimeOfDay(t.pickupTime)} ` : ""}${t.transportFor || "Transportation"}`,
                         done: false,
                       })),
                     ];
@@ -420,7 +489,7 @@ export function CalendarScreen() {
                             )}
                             {lines.map((l) => (
                               <span key={l.key} className={`calcell__evt${l.done ? " calcell__evt--done" : ""}`}>
-                                <span className="calcell__evtdot" style={{ background: l.color }} />
+                                {l.icon ?? <span className="calcell__evtdot" style={{ background: l.color }} />}
                                 <span className="calcell__evttext">{l.text}</span>
                               </span>
                             ))}
@@ -481,6 +550,10 @@ export function CalendarScreen() {
           {agendaRows.length > 0 && (
             <div className="card rail-card">
               <div className="section-title">Agenda</div>
+              <p className="muted fs-13" style={{ margin: "-4px 0 10px" }}>
+                Tap a task to edit it or mark it complete. Tap a reminder to check it off. Appointments and
+                accommodation just open their own screen; there's nothing to complete there.
+              </p>
               <div className="list">
                 {activeAgendaRows.length === 0 ? (
                   <p className="muted fs-13" style={{ margin: 0 }}>Nothing left this month.</p>
@@ -560,7 +633,7 @@ export function CalendarScreen() {
         <AddCalendarEntryRow onAdd={(title, dueDate) => addCalendarEntry({ title, dueDate, done: false })} />
       </div>
 
-      <TaskSheet open={addOpen} taskId={null} initialDueDate={addDueDate ?? undefined} onClose={() => setAddOpen(false)} />
+      <TaskSheet open={addOpen} taskId={editTaskId} initialDueDate={addDueDate ?? undefined} onClose={() => setAddOpen(false)} />
     </div>
   );
 }

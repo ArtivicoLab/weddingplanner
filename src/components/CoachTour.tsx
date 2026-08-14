@@ -120,6 +120,11 @@ const STEPS: TourStep[] = [
     body: "Days to go, how much of your checklist is done, what you've spent, and how many guests have said yes.",
   },
   {
+    target: "dash-soundtrack",
+    title: "The soundtrack and the speeches",
+    body: "Two credit rolls under the countdown: your Music playlist on the left, your Speeches lineup on the right, each in the exact order you set on its own page. Hover a roll to pause it, tap one to open that page.",
+  },
+  {
     target: "dash-attention",
     title: "Needs attention",
     body: "Anything currently off-track, gathered in one place: overdue tasks, unpaid vendor balances, pending RSVPs, guests without a seat. Tap a row to jump straight to it. When everything's on track, this simply says all clear.",
@@ -144,7 +149,7 @@ const STEPS: TourStep[] = [
   {
     target: "dash-tasks",
     title: "Coming up",
-    body: "The next 30 days across everything with a date: tasks, appointments, reminders, stationery deadlines, and pre-wedding events, all in one list. Tap one to open it.",
+    body: "The next 30 days across everything with a date: tasks, appointments, reminders, stationery deadlines, transportation pickups, and pre-wedding events, all in one list. Tap one to open it.",
   },
   {
     target: "dash-vendors",
@@ -155,6 +160,15 @@ const STEPS: TourStep[] = [
     target: "dash-moodboard",
     title: "Moodboard",
     body: "The first 4 images from your Moodboard, same order as the Moodboard screen itself. Tap any one, or View all, to open the full board.",
+  },
+  {
+    target: "dash-preevents",
+    title: "Pre & Post-Wedding, always on",
+    body:
+      "Engagement, Bridal Shower, Bachelor(ette), and Honeymoon each get a tile here — date and spent-of-budget" +
+      " at a glance — no matter how far in the past or future they fall. \"Coming up\" above only shows what's" +
+      " due in the next 30 days, so a party that already happened (or one that's months out, like the" +
+      " honeymoon) would otherwise vanish from the Dashboard entirely. Tap any tile to open that page.",
   },
   {
     target: "nav-settings",
@@ -284,7 +298,10 @@ const STEPS: TourStep[] = [
       " pile: Needs a seat (attending, with a quick Assign seat button) and Awaiting RSVP sit above" +
       " the tables; Not attending sits below all of them, last, since it needs no seating action at" +
       " all. Tap a guest to edit them, or tap the swap icon next to a seated guest to trade seats" +
-      " with anyone else already seated, at this table or any other, right from this list.",
+      " with anyone else already seated, at this table or any other, right from this list." +
+      " The small icon right after each name is a save-the-date toggle, colored in once you've tapped" +
+      " it to mark that one sent — no need to open the guest just for that. A mail icon shows up" +
+      " too, but only when the invitation hasn't gone out yet.",
   },
   // ---------- Seating ----------
   {
@@ -446,8 +463,9 @@ const STEPS: TourStep[] = [
     title: "The big picture",
     body:
       "Total budget (tap its icon to jump back to the Wedding page where you set it), what's been pledged" +
-      " by contributors, total spent (vendor payments, final menu cost, and decor payments included, not" +
-      " just what you've logged as expenses), and what's left. Pledges count toward Remaining too." +
+      " by contributors, total spent (vendor payments, final menu cost, decor payments, flower payments," +
+      " stationery payments, and transportation payments included, not just what you've logged as expenses)," +
+      " and what's left. Pledges count toward Remaining too." +
       EVERY_PAGE_REMINDER,
   },
   {
@@ -487,6 +505,33 @@ const STEPS: TourStep[] = [
     body: "Same idea, for decor: total cost per item versus what's actually been paid toward it.",
   },
   {
+    target: "budget-flowers-progress",
+    route: "budget",
+    title: "Payment progress by flowers",
+    body: "Same idea again, for flowers: total cost per arrangement versus what's actually been paid toward it.",
+  },
+  {
+    target: "budget-stationery-progress",
+    route: "budget",
+    title: "Payment progress by stationery",
+    body: "Same idea once more, for stationery: total cost per item versus what's actually been paid toward it.",
+  },
+  {
+    target: "budget-transportation-progress",
+    route: "budget",
+    title: "Payment progress by transportation",
+    body: "Same idea once more, for transportation: total cost per booking versus what's actually been paid toward it.",
+  },
+  {
+    target: "budget-preevents",
+    route: "budget",
+    title: "Where the other budgets live",
+    body:
+      "Engagement, Bridal Shower, Bachelor(ette), and Honeymoon each have their own separate budget — this" +
+      " doesn't set it, it just points you to the page that does. Tap one: if a budget's already set you'll" +
+      " see spent-of-budget and land on \"Open\"; if not, it says so plainly and takes you straight to \"Set budget.\"",
+  },
+  {
     target: "budget-contributors",
     route: "budget",
     title: "Contributors",
@@ -504,8 +549,9 @@ const STEPS: TourStep[] = [
     title: "Expense Log",
     body:
       "Every expense you've logged, newest first, plus every final Food & Drinks menu item (tagged in as" +
-      " Catering) and every decor item with money paid toward it (tagged in as Decor). Tap an expense to" +
-      " edit it, or a Food & Drinks / Decor row to jump to that screen.",
+      " Catering) and every decor, flower, stationery, or transportation item with money paid toward it" +
+      " (tagged in as Decor, Flowers, Stationery, or Transportation). Tap an expense to edit it, or a tagged" +
+      " row to jump to that screen.",
   },
   // ---------- Shot List ----------
   {
@@ -539,19 +585,43 @@ const STEPS: TourStep[] = [
     target: "occ-guests",
     route: "engagement",
     title: "Who's invited",
-    body: "Anyone marked as invited to the engagement party from the main Guests screen shows up here.",
+    body: "Anyone invited to the engagement party shows up here, whether you invited them from this page or marked them invited on the main Guests screen.",
+  },
+  {
+    target: "occ-guests-invite",
+    route: "engagement",
+    title: "Invite guests right here",
+    body: "Toggle any existing guest onto the engagement party's invite list, or add someone brand new who isn't on your main guest list at all yet — no trip to the Guests screen required.",
   },
   {
     target: "occ-tasks",
     route: "engagement",
     title: "Tasks tagged Engagement",
-    body: "Anything on your checklist tagged \"Engagement\" lands here. Tap one to open it, or add more from the Checklist screen.",
+    body: "Anything on your checklist tagged \"Engagement\" lands here. Tap one to open it on the Checklist screen.",
+  },
+  {
+    target: "occ-tasks-add",
+    route: "engagement",
+    title: "Add a task without leaving",
+    body: "Adds straight to your Checklist, pre-tagged \"Engagement\" — no need to set the occasion by hand afterward.",
   },
   {
     target: "occ-expenses",
     route: "engagement",
     title: "Its own budget",
-    body: "Budget, spent, and what's left for the engagement party alone, separate from your overall wedding budget.",
+    body: "Budget, spent, and what's left for the engagement party alone, separate from your overall wedding budget. Tap any expense to edit it right here.",
+  },
+  {
+    target: "occ-expenses-add",
+    route: "engagement",
+    title: "Log an expense without leaving",
+    body: "Adds straight to your Budget, pre-tagged \"Engagement\" — it counts toward both this party's Spent above and your overall Total Spent immediately.",
+  },
+  {
+    target: "engagement-sidebar-badge",
+    route: "engagement",
+    title: "The same numbers, in the nav",
+    body: "Once you've set a budget, this sits right next to Engagement in the sidebar: what's been spent versus that budget, so you can check at a glance without opening this page.",
   },
   // ---------- Bridal Shower ----------
   {
@@ -566,19 +636,43 @@ const STEPS: TourStep[] = [
     target: "occ-guests",
     route: "bridalshower",
     title: "Who's invited",
-    body: "Anyone marked as invited to the bridal shower from the main Guests screen shows up here.",
+    body: "Anyone invited to the bridal shower shows up here, whether you invited them from this page or marked them invited on the main Guests screen.",
+  },
+  {
+    target: "occ-guests-invite",
+    route: "bridalshower",
+    title: "Invite guests right here",
+    body: "Toggle any existing guest onto the shower's invite list, or add someone brand new who isn't on your main guest list at all yet — no trip to the Guests screen required.",
   },
   {
     target: "occ-tasks",
     route: "bridalshower",
     title: "Tasks tagged Bridal Shower",
-    body: "Anything on your checklist tagged \"Bridal Shower\" lands here. Tap one to open it, or add more from the Checklist screen.",
+    body: "Anything on your checklist tagged \"Bridal Shower\" lands here. Tap one to open it on the Checklist screen.",
+  },
+  {
+    target: "occ-tasks-add",
+    route: "bridalshower",
+    title: "Add a task without leaving",
+    body: "Adds straight to your Checklist, pre-tagged \"Bridal Shower\" — no need to set the occasion by hand afterward.",
   },
   {
     target: "occ-expenses",
     route: "bridalshower",
     title: "Its own budget",
-    body: "Budget, spent, and what's left for the shower alone, separate from your overall wedding budget.",
+    body: "Budget, spent, and what's left for the shower alone, separate from your overall wedding budget. Tap any expense to edit it right here.",
+  },
+  {
+    target: "occ-expenses-add",
+    route: "bridalshower",
+    title: "Log an expense without leaving",
+    body: "Adds straight to your Budget, pre-tagged \"Bridal Shower\" — it counts toward both this shower's Spent above and your overall Total Spent immediately.",
+  },
+  {
+    target: "bridalshower-sidebar-badge",
+    route: "bridalshower",
+    title: "The same numbers, in the nav",
+    body: "Once you've set a budget, this sits right next to Bridal Shower in the sidebar: what's been spent versus that budget, so you can check at a glance without opening this page.",
   },
   // ---------- Bachelorette ----------
   {
@@ -593,19 +687,43 @@ const STEPS: TourStep[] = [
     target: "occ-guests",
     route: "bachelorette",
     title: "Who's coming",
-    body: "Anyone marked as invited to the bachelorette from the main Guests screen shows up here.",
+    body: "Anyone invited to the bachelorette shows up here, whether you invited them from this page or marked them invited on the main Guests screen.",
+  },
+  {
+    target: "occ-guests-invite",
+    route: "bachelorette",
+    title: "Invite guests right here",
+    body: "Toggle any existing guest onto the bachelorette's invite list, or add someone brand new who isn't on your main guest list at all yet — no trip to the Guests screen required.",
   },
   {
     target: "occ-tasks",
     route: "bachelorette",
     title: "Tasks tagged Bachelor(ette)",
-    body: "Anything on your checklist tagged \"Bachelor(ette)\" lands here. Tap one to open it, or add more from the Checklist screen.",
+    body: "Anything on your checklist tagged \"Bachelor(ette)\" lands here. Tap one to open it on the Checklist screen.",
+  },
+  {
+    target: "occ-tasks-add",
+    route: "bachelorette",
+    title: "Add a task without leaving",
+    body: "Adds straight to your Checklist, pre-tagged \"Bachelor(ette)\" — no need to set the occasion by hand afterward.",
   },
   {
     target: "occ-expenses",
     route: "bachelorette",
     title: "Its own budget",
-    body: "Budget, spent, and what's left for the bachelorette alone, separate from your overall wedding budget.",
+    body: "Budget, spent, and what's left for the bachelorette alone, separate from your overall wedding budget. Tap any expense to edit it right here.",
+  },
+  {
+    target: "occ-expenses-add",
+    route: "bachelorette",
+    title: "Log an expense without leaving",
+    body: "Adds straight to your Budget, pre-tagged \"Bachelor(ette)\" — it counts toward both this trip's Spent above and your overall Total Spent immediately.",
+  },
+  {
+    target: "bachelorette-sidebar-badge",
+    route: "bachelorette",
+    title: "The same numbers, in the nav",
+    body: "Once you've set a budget, this sits right next to Bachelor(ette) in the sidebar: what's been spent versus that budget, so you can check at a glance without opening this page.",
   },
   // ---------- Settings ----------
   {
@@ -640,6 +758,12 @@ const STEPS: TourStep[] = [
     route: "accommodation",
     title: "The big picture",
     body: "A running count of every booking in the room block." + EVERY_PAGE_REMINDER,
+  },
+  {
+    target: "accommodation-sidebar-badge",
+    route: "accommodation",
+    title: "The same number, in the nav",
+    body: "On wider screens, this sits right next to Accommodation in the sidebar: how many bookings are in the room block, so you can check at a glance without opening this page.",
   },
   {
     target: "accommodation-add",
@@ -724,20 +848,31 @@ const STEPS: TourStep[] = [
     target: "decor-list",
     route: "decor",
     title: "Grouped by location",
-    body: "Items are grouped by where they're going, like Ceremony or Reception. Tap any item to see its full details or edit it.",
+    body:
+      "Items are grouped by where they're going, like Ceremony or Reception. Tap any item to see its full" +
+      " details or edit it. If it has a photo, tap the thumbnail to see it larger.",
   },
   // ---------- flowers ----------
   {
     target: "flowers-stats",
     route: "flowers",
     title: "The big picture",
-    body: "How many arrangements you're tracking and the total cost across all of them." + EVERY_PAGE_REMINDER,
+    body:
+      "How many arrangements you're tracking, total cost across all of them, and how much of that is" +
+      " actually paid so far. Amount paid counts toward Total Spent on the Budget page automatically." +
+      EVERY_PAGE_REMINDER,
+  },
+  {
+    target: "flowers-sidebar-badge",
+    route: "flowers",
+    title: "The same numbers, in the nav",
+    body: "On wider screens, this sits right next to Flowers in the sidebar: amount paid versus total cost, abbreviated to fit (like \"2.6k\") when the numbers get big.",
   },
   {
     target: "flowers-add",
     route: "flowers",
     title: "Add an arrangement",
-    body: "Track a bouquet, centerpiece, or any other arrangement: quantity, cost per unit, florist, status, and what flowers are needed.",
+    body: "Track a bouquet, centerpiece, or any other arrangement: quantity, cost per unit, amount paid, florist, status, and what flowers are needed.",
   },
   {
     target: "flowers-filters",
@@ -749,7 +884,7 @@ const STEPS: TourStep[] = [
     target: "flowers-list",
     route: "flowers",
     title: "Tap to edit",
-    body: "Every arrangement you're tracking. Tap any of them to see its details or edit it.",
+    body: "Every arrangement you're tracking. Tap any of them to see its details or edit it. If it has a photo, tap the thumbnail to see it larger.",
   },
   // ---------- itinerary ----------
   {
@@ -799,14 +934,32 @@ const STEPS: TourStep[] = [
   {
     target: "music-list",
     route: "music",
-    title: "Grouped by occasion",
-    body: "Songs are grouped by occasion, with General first for anything not tied to one. Each row shows the moment it's for and the artist, tap a song to edit it." + EVERY_PAGE_REMINDER,
+    title: "Grouped by occasion, in play order",
+    body: "Songs are grouped by occasion, with General first for anything not tied to one. Within each group they sit in your play order, numbered. Each row shows the moment it's for and the artist, tap a song to edit it." + EVERY_PAGE_REMINDER,
+  },
+  {
+    target: "music-sidebar-badge",
+    route: "music",
+    title: "The same number, in the nav",
+    body: "On wider screens, this sits right next to Music in the sidebar: how many songs are on the playlist, so you can check at a glance without opening this page.",
+  },
+  {
+    target: "music-reorder",
+    route: "music",
+    title: "Set the play order",
+    body: "The arrows move a song earlier or later within its occasion. The Dashboard's soundtrack credits roll plays back in this exact order.",
   },
   {
     target: "music-add",
     route: "music",
     title: "Add a song",
-    body: "Add a song, the moment it plays (like Processional or First Dance), the artist, and an optional occasion tag.",
+    body: "Add a song, the moment it plays (like Processional or First Dance), the artist, and an optional occasion tag. New songs land at the end of the play order.",
+  },
+  {
+    target: "music-import",
+    route: "music",
+    title: "Bring in a whole playlist",
+    body: "Got the tracklist in a spreadsheet or a note already? Import it as a .csv or .txt file, or just paste the text — a plain \"song, artist\" list works, and Moment and Occasion columns are picked up too. There's a well-formatted example inside.",
   },
   // ---------- partygifts ----------
   {
@@ -879,10 +1032,22 @@ const STEPS: TourStep[] = [
     body: "How many items are fully printed out of your total, shown as a ring that fills in as you go." + EVERY_PAGE_REMINDER,
   },
   {
+    target: "stationery-stats",
+    route: "stationery",
+    title: "Total cost vs. paid so far",
+    body: "Design cost plus print cost across every item, and how much of that is actually paid. Amount paid counts toward Total Spent on the Budget page automatically.",
+  },
+  {
+    target: "stationery-sidebar-badge",
+    route: "stationery",
+    title: "The same numbers, in the nav",
+    body: "On wider screens, this sits right next to Stationery in the sidebar: amount paid versus total cost, abbreviated to fit (like \"2.6k\") when the numbers get big.",
+  },
+  {
     target: "stationery-add",
     route: "stationery",
     title: "Add an item",
-    body: "Track design status and print status separately for each item, along with quantity and cost.",
+    body: "Track design status and print status separately for each item, along with quantity, design cost, print cost per unit, and amount paid.",
   },
   {
     target: "stationery-list",
@@ -895,13 +1060,21 @@ const STEPS: TourStep[] = [
     target: "transportation-stats",
     route: "transportation",
     title: "The big picture",
-    body: "A running count of every ride you've booked, from airport shuttles to the getaway car." + EVERY_PAGE_REMINDER,
+    body:
+      "A running count of every ride you've booked, from airport shuttles to the getaway car, plus total cost" +
+      " and what's actually been paid so far." + EVERY_PAGE_REMINDER,
+  },
+  {
+    target: "transportation-sidebar-badge",
+    route: "transportation",
+    title: "The same numbers, in the nav",
+    body: "On wider screens, this sits right next to Transportation in the sidebar: what's been paid versus the total cost (or just a ride count until you log any cost), so you can check at a glance without opening this page.",
   },
   {
     target: "transportation-add",
     route: "transportation",
     title: "Add a booking",
-    body: "Log a pickup and drop-off location, date and time, the vendor, and who the ride is for.",
+    body: "Log a pickup and drop-off location, date and time, the vendor, cost, and who the ride is for. Amount paid counts toward Total Spent on the Budget page automatically.",
   },
   {
     target: "transportation-list",
@@ -942,16 +1115,22 @@ const STEPS: TourStep[] = [
     body: "How many gifts you've logged, and how many thank-yous you've actually sent out." + EVERY_PAGE_REMINDER,
   },
   {
+    target: "giftsreceived-sidebar-badge",
+    route: "giftsreceived",
+    title: "The same numbers, in the nav",
+    body: "On wider screens, this sits right next to Gifts & Thank You in the sidebar: how many thank-yous are sent versus gifts logged, so you can check at a glance without opening this page.",
+  },
+  {
     target: "gifts-add",
     route: "giftsreceived",
     title: "Log a gift",
-    body: "Note who it's from, what it was, and when it arrived.",
+    body: "Note who it's from (pick straight from your guest list, or type a name), what it was, and when it arrived.",
   },
   {
     target: "gifts-list",
     route: "giftsreceived",
     title: "Sorted by date, newest first",
-    body: "Tap the checkbox to mark a thank-you sent or not sent, or tap a gift itself to edit it.",
+    body: "Tap the checkbox to mark a thank-you sent or not sent, tap a gift itself (or its pencil icon) to edit it, or the trash icon to remove it.",
   },
   // ---------- honeymoon ----------
   {
@@ -961,10 +1140,22 @@ const STEPS: TourStep[] = [
     body: "Set the date and budget above and this updates: what you've budgeted, what you've spent so far, and what's left." + EVERY_PAGE_REMINDER,
   },
   {
+    target: "honeymoon-sidebar-badge",
+    route: "honeymoon",
+    title: "The same numbers, in the nav",
+    body: "Once you've set a budget, this sits right next to Honeymoon in the sidebar: what's been spent versus that budget, so you can check at a glance without opening this page.",
+  },
+  {
     target: "honeymoon-expenses",
     route: "honeymoon",
     title: "Expenses",
-    body: "Every expense tagged \"Honeymoon\" from the Budget screen shows up here, newest first. Tap \"Open Budget\" to add one.",
+    body: "Every expense tagged \"Honeymoon\" shows up here, newest first. Tap one to edit it right here.",
+  },
+  {
+    target: "honeymoon-expenses-add",
+    route: "honeymoon",
+    title: "Log an expense without leaving",
+    body: "Adds straight to your Budget, pre-tagged \"Honeymoon\" — it counts toward both the trip's Spent above and your overall Total Spent immediately.",
   },
   {
     target: "honeymoon-packing",
@@ -973,10 +1164,16 @@ const STEPS: TourStep[] = [
     body: "Items tagged \"Honeymoon\" from the Packing List screen. Check them off as you pack right from here.",
   },
   {
+    target: "honeymoon-accommodation-add",
+    route: "honeymoon",
+    title: "Add a booking without leaving",
+    body: "Opens the real Accommodation form, pre-tagged \"Honeymoon\" — hotel, room, check-in and check-out, right here.",
+  },
+  {
     target: "honeymoon-accommodation",
     route: "honeymoon",
     title: "Accommodation",
-    body: "Bookings tagged \"Honeymoon\" from the Accommodation screen, with check-in and check-out dates and room number at a glance.",
+    body: "Bookings tagged \"Honeymoon,\" with check-in and check-out dates and room number at a glance. Tap one to edit it right here.",
   },
   // ---------- packing ----------
   {
@@ -1002,7 +1199,13 @@ const STEPS: TourStep[] = [
     target: "speeches-list",
     route: "speeches",
     title: "Toasts and readings, in one list",
-    body: "Every speech and ceremony reading, in run-of-show order. Tap anyone to edit their notes." + EVERY_PAGE_REMINDER,
+    body: "Every speech and ceremony reading, in run-of-show order, each showing whether a draft's been started yet. Tap anyone to edit their notes, or use the pencil and trash icons right on the row." + EVERY_PAGE_REMINDER,
+  },
+  {
+    target: "speeches-sidebar-badge",
+    route: "speeches",
+    title: "The same number, in the nav",
+    body: "On wider screens, this sits right next to Speeches in the sidebar: how many toasts and readings are lined up, so you can check at a glance without opening this page.",
   },
   {
     target: "speeches-reorder",
@@ -1014,7 +1217,7 @@ const STEPS: TourStep[] = [
     target: "speeches-add",
     route: "speeches",
     title: "Add a speech or reading",
-    body: "Add the MC, best man, maid of honor, or a ceremony reading — anyone with the floor — and set their role and draft notes.",
+    body: "Add the MC, best man, maid of honor, or a ceremony reading — anyone with the floor — and set their role and draft notes. The speaker can be picked straight from your guest list instead of retyped.",
   },
   // ---------- vendorcomparison ----------
   {

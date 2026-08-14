@@ -59,10 +59,21 @@ export function SaveTheDateScreen() {
             ))}
           </div>
 
-          <div className="section-title">Guest progress</div>
+          <div className="spread mb-1">
+            <div className="section-title" style={{ marginBottom: 0 }}>Guest progress</div>
+            {guests.length > 0 && (
+              <button className="btn btn--link btn--auto" style={{ padding: 0 }} onClick={() => navigate("guests")}>View guests</button>
+            )}
+          </div>
           {guests.length === 0 ? (
             <div className="card">
-              <EmptyState icon={<IconSaveTheDate size={28} />} title="No guests yet" sub="Add guests on the Guests screen to track who's received theirs." />
+              <EmptyState
+                icon={<IconSaveTheDate size={28} />}
+                title="No guests yet"
+                sub="Add guests on the Guests screen to track who's received theirs."
+              >
+                <button className="btn btn--primary btn--auto" onClick={() => navigate("guests")}>Go to Guests</button>
+              </EmptyState>
             </div>
           ) : (
             <div className="card" style={{ display: "flex", alignItems: "center", gap: 20 }} data-tour="savethedate-progress">
@@ -73,7 +84,8 @@ export function SaveTheDateScreen() {
                   <div className="v">{sentCount} / {guests.length}</div>
                 </div>
                 <p className="muted fs-13" style={{ marginTop: 6, marginBottom: 0 }}>
-                  Toggle "Save the date sent" per guest on the Guests screen.
+                  On the Guests screen, tap the small icon next to a guest's name to mark theirs sent (colors in
+                  once tapped), or open the guest and check "Save the date sent" there.
                 </p>
               </div>
             </div>

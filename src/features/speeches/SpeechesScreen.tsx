@@ -7,14 +7,17 @@
 import { useMemo, useState } from "react";
 import { EmptyState } from "../../components/EmptyState";
 import { PageTourButton } from "../../components/PageTourButton";
-import { IconPlus, IconChevronUp, IconChevronDown } from "../../components/icons";
+import { IconPlus, IconChevronUp, IconChevronDown, IconEdit, IconTrash } from "../../components/icons";
 import { useSpeeches } from "../../stores/useSpeeches";
+import { confirmDialog } from "../../stores/useConfirm";
+import { useToast } from "../../stores/useToast";
 import { onActivateKey } from "../../lib/a11y";
 import type { Speech } from "../../lib/types";
 import { SpeechSheet } from "./SpeechSheet";
 
 export function SpeechesScreen() {
-  const { items: speeches, update } = useSpeeches();
+  const { items: speeches, update, remove } = useSpeeches();
+  const { show } = useToast();
   const [sheetOpen, setSheetOpen] = useState(false);
   const [editId, setEditId] = useState<string | null>(null);
 
@@ -35,6 +38,18 @@ export function SpeechesScreen() {
     if (!other) return;
     update(current.id, { order: other.order });
     update(other.id, { order: current.order });
+  }
+
+  async function handleDelete(sp: Speech) {
+    const ok = await confirmDialog({
+      title: `Remove ${sp.speaker || "this speech"}?`,
+      message: "This can't be undone.",
+      confirmLabel: "Remove",
+      danger: true,
+    });
+    if (!ok) return;
+    remove(sp.id);
+    show({ message: "Speech removed" });
   }
 
   return (
@@ -73,6 +88,7 @@ export function SpeechesScreen() {
                 onMoveUp={() => move(i, -1)}
                 onMoveDown={() => move(i, 1)}
                 onOpen={() => openEdit(sp.id)}
+                onRemove={() => void handleDelete(sp)}
               />
             ))}
           </div>
@@ -92,6 +108,7 @@ function SpeechRow({
   onMoveUp,
   onMoveDown,
   onOpen,
+  onRemove,
 }: {
   speech: Speech;
   index: number;
@@ -100,6 +117,7 @@ function SpeechRow({
   onMoveUp: () => void;
   onMoveDown: () => void;
   onOpen: () => void;
+  onRemove: () => void;
 }) {
   return (
     <div className="task" role="button" tabIndex={0} style={{ cursor: "pointer" }} onClick={onOpen} onKeyDown={onActivateKey(onOpen)}>
@@ -107,13 +125,19 @@ function SpeechRow({
       <span className="task__body">
         <span className="task__title">{speech.speaker || "Unnamed"}</span>
         <span className="task__meta">
-          {speech.role && <span className="muted fs-13">{speech.role}</span>}
+          {speech.role && <span className="dotchip">{speech.role}</span>}
+          <span
+            className="fs-13"
+            style={{ color: speech.notes.trim() ? "var(--success)" : "var(--muted)" }}
+          >
+            {speech.notes.trim() ? "Draft started" : "No draft yet"}
+          </span>
         </span>
       </span>
       <span className="row" data-tour="speeches-reorder" style={{ gap: 2 }}>
         <button
           className="icon-btn"
-          aria-label="Move earlier"
+          aria-label={`Move ${speech.speaker || "this speech"} earlier`}
           disabled={!canMoveUp}
           onClick={(e) => {
             e.stopPropagation();
@@ -124,7 +148,7 @@ function SpeechRow({
         </button>
         <button
           className="icon-btn"
-          aria-label="Move later"
+          aria-label={`Move ${speech.speaker || "this speech"} later`}
           disabled={!canMoveDown}
           onClick={(e) => {
             e.stopPropagation();
@@ -134,6 +158,26 @@ function SpeechRow({
           <IconChevronDown size={16} />
         </button>
       </span>
+      <button
+        className="icon-btn"
+        aria-label={`Edit ${speech.speaker || "this speech"}`}
+        onClick={(e) => {
+          e.stopPropagation();
+          onOpen();
+        }}
+      >
+        <IconEdit size={15} />
+      </button>
+      <button
+        className="icon-btn"
+        aria-label={`Remove ${speech.speaker || "this speech"}`}
+        onClick={(e) => {
+          e.stopPropagation();
+          onRemove();
+        }}
+      >
+        <IconTrash size={15} />
+      </button>
     </div>
   );
 }

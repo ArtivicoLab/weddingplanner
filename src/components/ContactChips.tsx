@@ -25,7 +25,7 @@ export function ContactChips({ phone, email, website }: Props) {
       await navigator.clipboard.writeText(email);
       show({ message: "Email copied to clipboard" });
     } catch {
-      show({ message: "Couldn't copy — your browser blocked clipboard access." });
+      show({ message: "Couldn't copy. Your browser blocked clipboard access." });
     }
   }
 

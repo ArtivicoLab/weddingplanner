@@ -637,18 +637,19 @@ export function buildSample(): Seed {
     printStatus: StationeryItem["printStatus"],
     dueOffset: number,
     designCost: number,
-    printCostPerUnit: number
+    printCostPerUnit: number,
+    amountPaid: number
   ): StationeryItem {
     return {
       id: newId(), category, itemName, quantity, designStatus, printStatus, vendorSource: "Paper & Ink",
-      dueDate: addDaysISO(today, dueOffset), designCost, printCostPerUnit, notes: "", createdAt: ts, updatedAt: ts,
+      dueDate: addDaysISO(today, dueOffset), designCost, printCostPerUnit, notes: "", amountPaid, createdAt: ts, updatedAt: ts,
     };
   }
   const stationeryItems: StationeryItem[] = [
-    stationeryItem("Before the Wedding", "Save-the-Date Cards", 100, "Completed", "Ordered", -30, 150, 1),
-    stationeryItem("Before the Wedding", "Wedding Invitation Suite", 100, "InProgress", "NotOrdered", 20, 200, 1.5),
-    stationeryItem("Day of", "Ceremony Programs", 120, "NotStarted", "NotNeeded", 60, 0, 0),
-    stationeryItem("Day of", "Thank-You Notes", 120, "NotStarted", "NotNeeded", 130, 100, 0.75),
+    stationeryItem("Before the Wedding", "Save-the-Date Cards", 100, "Completed", "Ordered", -30, 150, 1, 250),
+    stationeryItem("Before the Wedding", "Wedding Invitation Suite", 100, "InProgress", "NotOrdered", 20, 200, 1.5, 200),
+    stationeryItem("Day of", "Ceremony Programs", 120, "NotStarted", "NotNeeded", 60, 0, 0, 0),
+    stationeryItem("Day of", "Thank-You Notes", 120, "NotStarted", "NotNeeded", 130, 100, 0.75, 0),
   ];
 
   // ---------------- Moodboard ----------------
@@ -669,17 +670,17 @@ export function buildSample(): Seed {
   ];
 
   // ---------------- Flowers ----------------
-  function flowerArrangement(item: string, florist: string, costPerUnit: number, quantity: number, status: FlowerArrangement["status"], flowersNeeded: string): FlowerArrangement {
-    return { id: newId(), item, florist, costPerUnit, quantity, status, flowersNeeded, photoUrl: "", notes: "", createdAt: ts, updatedAt: ts };
+  function flowerArrangement(item: string, florist: string, costPerUnit: number, quantity: number, status: FlowerArrangement["status"], flowersNeeded: string, amountPaid: number): FlowerArrangement {
+    return { id: newId(), item, florist, costPerUnit, quantity, status, flowersNeeded, photoUrl: "", notes: "", amountPaid, createdAt: ts, updatedAt: ts };
   }
   const flowerArrangements: FlowerArrangement[] = [
-    flowerArrangement("Bridal bouquet", "Petal & Stem", 180, 1, "Confirmed", "Peonies, garden roses"),
-    flowerArrangement("Centerpieces", "Petal & Stem", 65, 15, "ToBeDecided", "Eucalyptus, ranunculus"),
+    flowerArrangement("Bridal bouquet", "Petal & Stem", 180, 1, "Confirmed", "Peonies, garden roses", 180),
+    flowerArrangement("Centerpieces", "Petal & Stem", 65, 15, "ToBeDecided", "Eucalyptus, ranunculus", 0),
   ];
 
   // ---------------- Attire & Makeup ----------------
   function attireItem(occasion: Occasion | "", forPersonOrRole: string, category: AttireItem["category"]): AttireItem {
-    return { id: newId(), occasion, forPersonOrRole, category, photoUrl: "", notes: "", createdAt: ts, updatedAt: ts };
+    return { id: newId(), occasion, forPersonOrRole, category, photoUrls: [], notes: "", createdAt: ts, updatedAt: ts };
   }
   const attireItems: AttireItem[] = [
     attireItem("Wedding", "Bride", "Attire"),
@@ -703,15 +704,17 @@ export function buildSample(): Seed {
   ];
 
   // ---------------- Transportation ----------------
-  function transportBooking(transportFor: string, vendorName: string, vendorContact: string, pickupLocation: string, dropoffLocation: string, pickupOffset: number, pickupTime: string): TransportBooking {
+  function transportBooking(transportFor: string, vendorName: string, vendorContact: string, pickupLocation: string, dropoffLocation: string, pickupOffset: number, pickupTime: string, cost: number, amountPaid: number): TransportBooking {
     return {
       id: newId(), transportFor, vendorName, vendorContact, pickupLocation, dropoffLocation,
-      pickupDate: addDaysISO(today, pickupOffset), pickupTime, notes: "", createdAt: ts, updatedAt: ts,
+      pickupDate: addDaysISO(today, pickupOffset), pickupTime, cost, amountPaid, notes: "", createdAt: ts, updatedAt: ts,
     };
   }
   const transportBookings: TransportBooking[] = [
-    transportBooking("Couple", "Royal Touch Event Shuttles", "555-0300", "Hotel", "Ceremony Venue", 120, "14:00"),
-    transportBooking("Guests", "Royal Touch Event Shuttles", "555-0300", "Hotel", "Reception Venue", 120, "17:00"),
+    transportBooking("Couple", "Royal Touch Event Shuttles", "555-0300", "Hotel", "Ceremony Venue", 120, "14:00", 250, 250),
+    transportBooking("Guests", "Royal Touch Event Shuttles", "555-0300", "Hotel", "Reception Venue", 120, "17:00", 600, 300),
+    transportBooking("Wedding Party", "Royal Touch Event Shuttles", "555-0300", "Hotel", "Ceremony Venue", 120, "13:00", 180, 0),
+    transportBooking("Getaway Car", "Vintage Wheels Co.", "555-0311", "Reception Venue", "Hotel", 120, "22:00", 150, 150),
   ];
 
   // ---------------- Schedule (Itinerary + Activities) ----------------
@@ -727,13 +730,22 @@ export function buildSample(): Seed {
   ];
 
   // ---------------- Music ----------------
+  let musicOrder = 0;
   function musicItem(occasion: Occasion | "", moment: string, song: string, artist: string): MusicItem {
-    return { id: newId(), occasion, moment, song, artist, notes: "", createdAt: ts, updatedAt: ts };
+    return { id: newId(), occasion, moment, song, artist, notes: "", order: ++musicOrder, createdAt: ts, updatedAt: ts };
   }
   const musicItems: MusicItem[] = [
     musicItem("Wedding", "Processional", "Canon in D", "Pachelbel"),
+    musicItem("Wedding", "Bride's Entrance", "A Thousand Years", "Christina Perri"),
+    musicItem("Wedding", "Signing of the Register", "Clair de Lune", "Debussy"),
+    musicItem("Wedding", "Recessional", "Signed, Sealed, Delivered", "Stevie Wonder"),
     musicItem("Wedding", "First Dance", "Perfect", "Ed Sheeran"),
+    musicItem("Reception", "Grand Entrance", "Crazy in Love", "Beyoncé"),
     musicItem("Reception", "Reception Open", "Uptown Funk", "Bruno Mars"),
+    musicItem("Reception", "Parent Dances", "What a Wonderful World", "Louis Armstrong"),
+    musicItem("Reception", "Cake Cutting", "Sugar", "Maroon 5"),
+    musicItem("Reception", "Last Dance", "Time of My Life", "Bill Medley & Jennifer Warnes"),
+    musicItem("Rehearsal", "Dinner Background", "Fly Me to the Moon", "Frank Sinatra"),
   ];
 
   // ---------------- Packing List ----------------
@@ -848,12 +860,12 @@ export function buildSample(): Seed {
   ];
 
   // ---------------- Speeches ----------------
-  function speech(speaker: string, role: string, order: number): Speech {
-    return { id: newId(), speaker, role, order, notes: "", createdAt: ts, updatedAt: ts };
+  function speech(speaker: string, role: string, order: number, notes = ""): Speech {
+    return { id: newId(), speaker, role, order, notes, createdAt: ts, updatedAt: ts };
   }
   const speeches: Speech[] = [
-    speech("Jordan Ellis", "MC", 1),
-    speech("Matthew Davis", "Best Man", 2),
+    speech("Jordan Ellis", "MC", 1, "Welcome everyone, run through dinner timing, intro the first toast."),
+    speech("Matthew Davis", "Best Man", 2, "College story (the road trip), how Alex changed after meeting Jamie, closing toast."),
     speech("Sarah Williams", "Maid of Honor", 3),
     speech("Linda Rivera", "Mother of the Bride", 4),
   ];

@@ -10,4 +10,5 @@ export const useFlowers = createCrud<FlowerArrangement>("flowerArrangements", ()
   flowersNeeded: "",
   photoUrl: "",
   notes: "",
+  amountPaid: 0,
 }));

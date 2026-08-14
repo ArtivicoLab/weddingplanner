@@ -1,6 +1,6 @@
 // Small UI helpers shared across screens.
 
-import type { Priority, RsvpStatus, TaskStatus, VendorStatus, Vendor, VenueOption, Contributor, MenuItem, DecorItem } from "./types";
+import type { Priority, RsvpStatus, TaskStatus, VendorStatus, Vendor, VenueOption, Contributor, MenuItem, DecorItem, FlowerArrangement, StationeryItem, TransportBooking } from "./types";
 
 // Fixed colors for the default expense categories (Venue, Catering, ...);
 // anything the user adds to Settings.expenseCategories falls back to a hash-
@@ -223,6 +223,48 @@ export function decorPaidInFull(d: Pick<DecorItem, "costPerUnit" | "quantity" | 
   return d.amountPaid >= cost && d.amountPaid > 0;
 }
 
+// Same shape as decorItemCost/totalDecorPaid/totalDecorCost/decorPaidInFull
+// above, for FlowerArrangement — the two collections are structurally
+// identical (costPerUnit * quantity, paid regardless of status).
+export function flowerArrangementCost(f: Pick<FlowerArrangement, "costPerUnit" | "quantity">): number {
+  return (f.costPerUnit || 0) * (f.quantity || 0);
+}
+
+export function totalFlowerPaid(items: Pick<FlowerArrangement, "amountPaid">[]): number {
+  return items.reduce((a, f) => a + (f.amountPaid || 0), 0);
+}
+
+export function totalFlowerCost(items: Pick<FlowerArrangement, "costPerUnit" | "quantity">[]): number {
+  return items.reduce((a, f) => a + flowerArrangementCost(f), 0);
+}
+
+export function flowerPaidInFull(f: Pick<FlowerArrangement, "costPerUnit" | "quantity" | "amountPaid">): boolean {
+  const cost = flowerArrangementCost(f);
+  return f.amountPaid >= cost && f.amountPaid > 0;
+}
+
+// Same shape as decorItemCost/flowerArrangementCost above, but two cost
+// components instead of one: designCost is a flat one-time fee (not
+// multiplied by quantity), printCostPerUnit is per unit. Mirrors the local
+// itemTotal() StationeryScreen.tsx already had — pulled out here so Budget/
+// Dashboard/Sidebar can share the exact same figure.
+export function stationeryItemCost(x: Pick<StationeryItem, "designCost" | "printCostPerUnit" | "quantity">): number {
+  return (x.designCost || 0) + (x.printCostPerUnit || 0) * (x.quantity || 0);
+}
+
+export function totalStationeryPaid(items: Pick<StationeryItem, "amountPaid">[]): number {
+  return items.reduce((a, x) => a + (x.amountPaid || 0), 0);
+}
+
+export function totalStationeryCost(items: Pick<StationeryItem, "designCost" | "printCostPerUnit" | "quantity">[]): number {
+  return items.reduce((a, x) => a + stationeryItemCost(x), 0);
+}
+
+export function stationeryPaidInFull(x: Pick<StationeryItem, "designCost" | "printCostPerUnit" | "quantity" | "amountPaid">): boolean {
+  const cost = stationeryItemCost(x);
+  return x.amountPaid >= cost && x.amountPaid > 0;
+}
+
 // Same scope as the Menu screen's own "Final Menu Cost" stat: only items
 // marked `final` count as real, committed spend — everything else is still a
 // tasting candidate that hasn't been decided on, same relationship a
@@ -247,6 +289,20 @@ export function totalContributed(contributors: Pick<Contributor, "amount">[]): n
 export function pct(part: number, whole: number): number {
   if (whole <= 0) return 0;
   return Math.round((part / whole) * 100);
+}
+
+// Same shape as decorItemCost/flowerArrangementCost above, but a flat fee —
+// a booking has no per-unit quantity to multiply, unlike Decor/Flowers.
+export function totalTransportPaid(items: Pick<TransportBooking, "amountPaid">[]): number {
+  return items.reduce((a, t) => a + (t.amountPaid || 0), 0);
+}
+
+export function totalTransportCost(items: Pick<TransportBooking, "cost">[]): number {
+  return items.reduce((a, t) => a + (t.cost || 0), 0);
+}
+
+export function transportPaidInFull(t: Pick<TransportBooking, "cost" | "amountPaid">): boolean {
+  return t.amountPaid >= (t.cost || 0) && t.amountPaid > 0;
 }
 
 // The ten fee fields that make up a candidate venue's estimated total —

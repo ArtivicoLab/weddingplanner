@@ -15,10 +15,11 @@ interface Props {
   open: boolean;
   taskId: string | null;
   initialDueDate?: string;
+  initialOccasion?: Occasion | "";
   onClose: () => void;
 }
 
-export function TaskSheet({ open, taskId, initialDueDate, onClose }: Props) {
+export function TaskSheet({ open, taskId, initialDueDate, initialOccasion, onClose }: Props) {
   const { items: tasks, add, update, remove } = useTasks();
   const { items: guests } = useGuests();
   const { helpers } = useSettings();
@@ -52,11 +53,11 @@ export function TaskSheet({ open, taskId, initialDueDate, onClose }: Props) {
       setStatus("NotStarted");
       setDueDate(initialDueDate ?? "");
       setAssignedTo("");
-      setOccasion("");
+      setOccasion(initialOccasion ?? "");
       setNotes("");
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, taskId, initialDueDate]);
+  }, [open, taskId, initialDueDate, initialOccasion]);
 
   const canSave = task.trim() !== "";
 

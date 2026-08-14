@@ -12,4 +12,5 @@ export const useStationery = createCrud<StationeryItem>("stationeryItems", () =>
   designCost: 0,
   printCostPerUnit: 0,
   notes: "",
+  amountPaid: 0,
 }));

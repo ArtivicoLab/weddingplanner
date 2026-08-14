@@ -31,6 +31,7 @@
 // remove-after-animation pattern as LockGatedButton's confetti.
 import { useEffect, useMemo, useRef, useState } from "react";
 import { format, formatTimeOfDay, fromISO, isValidISO } from "../lib/dates";
+import { WeddingFireworks } from "./WeddingFireworks";
 
 interface Parts {
   past: boolean; // true once the wedding moment has passed (clock counts up)
@@ -216,6 +217,9 @@ export function WeddingCountdown({
   if (!parts) return null;
 
   const isWeddingDay = parts.past && parts.days === 0;
+  // Under 24 hours still to go — see WeddingFireworks' own doc comment for
+  // why parts.days === 0 alone means this without extra hour math.
+  const isFinalDay = !parts.past && parts.days === 0;
   const caption = parts.past
     ? isWeddingDay
       ? "every second counts"
@@ -241,7 +245,7 @@ export function WeddingCountdown({
   const timeLabel = /^\d{1,2}:\d{2}$/.test(weddingTime) ? formatTimeOfDay(weddingTime) : "";
 
   return (
-    <div className={`wcd${parts.past ? " wcd--past" : ""}`} role="timer" aria-live="off">
+    <div className={`wcd${parts.past ? " wcd--past" : ""}${isFinalDay ? " wcd--final-day" : ""}`} role="timer" aria-live="off">
       {/* The exact date & time as a soft watermark filling the card behind
           everything — the invitation itself, ghosted into the paper. Faint
           but deliberately legible (the countdown says how LONG, this says
@@ -254,6 +258,13 @@ export function WeddingCountdown({
       </span>
       <span className="sr-only">{`Wedding day: ${dateLabel}${timeLabel ? ` at ${timeLabel}` : ""}`}</span>
       {burstId > 0 && <PetalBurst key={burstId} id={burstId} />}
+      {/* Final-countdown celebration: fireworks shooting up from the bottom
+          of the whole screen (portaled — see its own file) plus a fixed
+          "less than 24 hours" banner, for the entire last day, not a
+          one-shot burst like the petals above. parts.days === 0 already
+          means "under 24 hours" (split() floors the ms diff to whole days),
+          so no separate hour math is needed. */}
+      {isFinalDay && <WeddingFireworks />}
       {/* The couple, not a caption — this is the whole reason the countdown
           exists, so it gets a real display line, not a muted stat label
           (that was the original mockup's tiny tracked-caps eyebrow, which

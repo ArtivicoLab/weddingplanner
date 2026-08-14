@@ -5,6 +5,8 @@ import { BottomSheet } from "../../components/BottomSheet";
 import { useStationery } from "../../stores/useStationery";
 import { confirmDialog } from "../../stores/useConfirm";
 import { useToast } from "../../stores/useToast";
+import { useSettings } from "../../stores/useSettings";
+import { money } from "../../lib/ui";
 import { DESIGN_STATUSES, PRINT_STATUSES, type DesignStatus, type PrintStatus } from "../../lib/types";
 
 const DESIGN_STATUS_LABEL: Record<DesignStatus, string> = {
@@ -28,6 +30,7 @@ interface Props {
 export function StationerySheet({ open, itemId, onClose }: Props) {
   const { items, add, update, remove } = useStationery();
   const { show } = useToast();
+  const { currency } = useSettings();
 
   const editing = useMemo(() => (itemId ? items.find((i) => i.id === itemId) ?? null : null), [itemId, items]);
 
@@ -41,6 +44,9 @@ export function StationerySheet({ open, itemId, onClose }: Props) {
   const [designCost, setDesignCost] = useState("");
   const [printCostPerUnit, setPrintCostPerUnit] = useState("");
   const [notes, setNotes] = useState("");
+  const [amountPaid, setAmountPaid] = useState("");
+
+  const lineTotal = (Number(designCost) || 0) + (Number(printCostPerUnit) || 0) * (Number(quantity) || 0);
 
   useEffect(() => {
     if (!open) return;
@@ -55,6 +61,7 @@ export function StationerySheet({ open, itemId, onClose }: Props) {
       setDesignCost(editing.designCost || editing.designCost === 0 ? String(editing.designCost) : "");
       setPrintCostPerUnit(editing.printCostPerUnit || editing.printCostPerUnit === 0 ? String(editing.printCostPerUnit) : "");
       setNotes(editing.notes);
+      setAmountPaid(editing.amountPaid || editing.amountPaid === 0 ? String(editing.amountPaid) : "");
     } else {
       setCategory("");
       setItemName("");
@@ -66,6 +73,7 @@ export function StationerySheet({ open, itemId, onClose }: Props) {
       setDesignCost("");
       setPrintCostPerUnit("");
       setNotes("");
+      setAmountPaid("");
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, itemId]);
@@ -85,6 +93,7 @@ export function StationerySheet({ open, itemId, onClose }: Props) {
       designCost: Number(designCost) || 0,
       printCostPerUnit: Number(printCostPerUnit) || 0,
       notes,
+      amountPaid: Number(amountPaid) || 0,
     };
     if (editing) update(editing.id, patch);
     else add(patch);
@@ -192,6 +201,33 @@ export function StationerySheet({ open, itemId, onClose }: Props) {
           />
         </div>
       </div>
+
+      <div className="field">
+        <label className="field__label" htmlFor="stn-paid">
+          Amount paid{lineTotal > 0 ? ` (of ${money(lineTotal, currency)})` : ""}
+        </label>
+        <input
+          id="stn-paid"
+          className="input"
+          type="number"
+          inputMode="decimal"
+          min={0}
+          step="0.01"
+          value={amountPaid}
+          onFocus={(e) => e.target.select()}
+          onChange={(e) => setAmountPaid(e.target.value)}
+        />
+      </div>
+      {lineTotal > 0 && Number(amountPaid) !== lineTotal && (
+        <button
+          type="button"
+          className="btn btn--ghost btn--auto"
+          style={{ marginTop: -8, marginBottom: 14 }}
+          onClick={() => setAmountPaid(String(lineTotal))}
+        >
+          Mark as paid in full
+        </button>
+      )}
 
       <div className="field">
         <label className="field__label" htmlFor="stn-notes">Notes</label>

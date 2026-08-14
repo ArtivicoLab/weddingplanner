@@ -7,4 +7,5 @@ export const useMusic = createCrud<MusicItem>("musicItems", () => ({
   song: "",
   artist: "",
   notes: "",
+  order: 0,
 }));

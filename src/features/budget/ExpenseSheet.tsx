@@ -12,10 +12,11 @@ import { OCCASIONS, OCCASION_LABEL, type Occasion } from "../../lib/types";
 interface Props {
   open: boolean;
   expenseId: string | null;
+  initialOccasion?: Occasion | "";
   onClose: () => void;
 }
 
-export function ExpenseSheet({ open, expenseId, onClose }: Props) {
+export function ExpenseSheet({ open, expenseId, initialOccasion, onClose }: Props) {
   const { items: expenses, add, update, remove } = useExpenses();
   const { expenseCategories } = useSettings();
   const { show } = useToast();
@@ -43,11 +44,11 @@ export function ExpenseSheet({ open, expenseId, onClose }: Props) {
       setDate(todayISO());
       setAmount("");
       setCategory("");
-      setOccasion("");
+      setOccasion(initialOccasion ?? "");
       setDetails("");
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, expenseId]);
+  }, [open, expenseId, initialOccasion]);
 
   const amountValid = amount.trim() !== "" && !Number.isNaN(Number(amount)) && Number(amount) >= 0;
   const canSave = amountValid;

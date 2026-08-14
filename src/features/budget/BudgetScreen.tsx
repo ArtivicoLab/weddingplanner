@@ -8,20 +8,36 @@ import { CountUp } from "../../components/CountUp";
 import { FilterPanel } from "../../components/FilterPanel";
 import { PageTourButton } from "../../components/PageTourButton";
 import { Donut, Bars, GroupedBars } from "../../components/Charts";
-import { IconBudget, IconPlus, IconReceipt, IconTrash, IconExternalLink } from "../../components/icons";
+import { IconArrowRight, IconBudget, IconPlus, IconReceipt, IconTrash, IconExternalLink } from "../../components/icons";
 import { useExpenses } from "../../stores/useExpenses";
 import { useVendors } from "../../stores/useVendors";
 import { useContributors } from "../../stores/useContributors";
 import { useMenu } from "../../stores/useMenu";
 import { useDecor } from "../../stores/useDecor";
+import { useFlowers } from "../../stores/useFlowers";
+import { useStationery } from "../../stores/useStationery";
+import { useTransportation } from "../../stores/useTransportation";
+import { useOccasionProfiles } from "../../stores/useOccasionProfiles";
 import { useSettings } from "../../stores/useSettings";
 import { onActivateKey } from "../../lib/a11y";
-import { categoryColor, decorItemCost, money, totalDecorPaid, totalFinalMenuCost } from "../../lib/ui";
+import {
+  categoryColor,
+  decorItemCost,
+  flowerArrangementCost,
+  money,
+  stationeryItemCost,
+  totalDecorPaid,
+  totalFinalMenuCost,
+  totalFlowerPaid,
+  totalStationeryPaid,
+  totalTransportPaid,
+  totalVendorPaid,
+} from "../../lib/ui";
 import { format, fromISO } from "../../lib/dates";
 import { OCCASIONS, OCCASION_LABEL, type Occasion } from "../../lib/types";
 import { ExpenseSheet } from "./ExpenseSheet";
 import { Chip, ChipRow } from "../../components/Chip";
-import { navigate } from "../../router";
+import { navigate, type Route } from "../../router";
 
 export function BudgetScreen() {
   const { items: expenses } = useExpenses();
@@ -29,6 +45,10 @@ export function BudgetScreen() {
   const { items: contributors, add: addContributor, update: updateContributor, remove: removeContributor } = useContributors();
   const { items: menuItems } = useMenu();
   const { items: decorItems } = useDecor();
+  const { items: flowerItems } = useFlowers();
+  const { items: stationeryItems } = useStationery();
+  const { items: transportBookings } = useTransportation();
+  const { items: occasionProfiles } = useOccasionProfiles();
   const { currency, totalBudget, expenseCategories } = useSettings();
 
   const [categoryFilter, setCategoryFilter] = useState("");
@@ -39,19 +59,20 @@ export function BudgetScreen() {
   const expensesTotal = useMemo(() => expenses.reduce((a, e) => a + (e.amount || 0), 0), [expenses]);
 
   // The Expense Log shows real Expense rows plus every final menu item and
-  // every decor item with money actually paid toward it, side by side, so
-  // that spend is actually visible where you'd go looking for it instead of
-  // only nudging the totals below. Both get a synthetic category (there's
-  // no closer match, and it's the one that makes the category filter
-  // actually catch them) and sort by updatedAt since neither has a real
-  // transaction date of its own. Decor's amount shown here is amountPaid,
-  // not the item's full cost — same figure totalDecorPaid feeds into
-  // totalSpent below, so the log can't disagree with the total. Vendor
+  // every decor/flower/stationery item with money actually paid toward it,
+  // side by side, so that spend is actually visible where you'd go looking
+  // for it instead of only nudging the totals below. Each gets a synthetic
+  // category (there's no closer match, and it's the one that makes the
+  // category filter actually catch them) and sorts by updatedAt since none
+  // of these has a real transaction date of its own. Decor/Flowers/
+  // Stationery's amount shown here is amountPaid, not the item's full cost —
+  // same figure totalDecorPaid/totalFlowerPaid/totalStationeryPaid feeds
+  // into totalSpent below, so the log can't disagree with the total. Vendor
   // payments stay out of this list on purpose — a Vendor has no occasion at
-  // all, unlike a MenuItem (Reception/Rehearsal) or a DecorItem (General,
-  // for lack of one), so there's no honest way to place it in a chart or
-  // filter shaped around one; it keeps its own "Payment Progress by Vendor"
-  // section below.
+  // all, unlike a MenuItem (Reception/Rehearsal) or a Decor/
+  // FlowerArrangement/StationeryItem (General, for lack of one), so there's
+  // no honest way to place it in a chart or filter shaped around one; it
+  // keeps its own "Payment Progress by Vendor" section below.
   const logRows = useMemo(() => {
     const expenseRows = expenses.map((ex) => ({
       id: ex.id,
@@ -84,8 +105,41 @@ export function BudgetScreen() {
         title: d.item || "Decor item",
         source: "decor" as const,
       }));
-    return [...expenseRows, ...menuRows, ...decorRows];
-  }, [expenses, menuItems, decorItems]);
+    const flowerRows = flowerItems
+      .filter((f) => f.amountPaid > 0)
+      .map((f) => ({
+        id: f.id,
+        sortKey: f.updatedAt,
+        amount: f.amountPaid,
+        category: "Flowers",
+        occasion: "" as Occasion | "",
+        title: f.item || "Flower arrangement",
+        source: "flowers" as const,
+      }));
+    const stationeryRows = stationeryItems
+      .filter((x) => x.amountPaid > 0)
+      .map((x) => ({
+        id: x.id,
+        sortKey: x.updatedAt,
+        amount: x.amountPaid,
+        category: "Invitations",
+        occasion: "" as Occasion | "",
+        title: x.itemName || "Stationery item",
+        source: "stationery" as const,
+      }));
+    const transportRows = transportBookings
+      .filter((t) => t.amountPaid > 0)
+      .map((t) => ({
+        id: t.id,
+        sortKey: t.updatedAt,
+        amount: t.amountPaid,
+        category: "Transportation",
+        occasion: "" as Occasion | "",
+        title: t.transportFor || "Transportation booking",
+        source: "transportation" as const,
+      }));
+    return [...expenseRows, ...menuRows, ...decorRows, ...flowerRows, ...stationeryRows, ...transportRows];
+  }, [expenses, menuItems, decorItems, flowerItems, stationeryItems, transportBookings]);
 
   // Same rows as the Expense Log below, so these two charts can't disagree
   // with what the log itself shows once you filter to Catering or an
@@ -120,7 +174,14 @@ export function BudgetScreen() {
         .map((v) => ({ label: v.name || "Unnamed vendor", budget: v.cost, actual: v.totalPaid })),
     [vendors]
   );
-  const vendorPaidTotal = useMemo(() => paymentProgress.reduce((a, v) => a + (v.actual || 0), 0), [paymentProgress]);
+  // Unfiltered, same as totalDecorPaid/totalFlowerPaid/etc. below — NOT
+  // derived from paymentProgress (which is filtered to cost>0||totalPaid>0
+  // purely for what the chart displays). A vendor with cost=0 and a
+  // negative totalPaid (a logged refund) was silently falling out of that
+  // filter and out of this total, while Dashboard/Sidebar's own
+  // totalVendorPaid(vendors) counted it — confirmed live as a real
+  // cross-screen mismatch this session.
+  const vendorPaidTotal = useMemo(() => totalVendorPaid(vendors), [vendors]);
   const vendorCostTotal = useMemo(() => paymentProgress.reduce((a, v) => a + (v.budget || 0), 0), [paymentProgress]);
   const menuCostTotal = useMemo(() => totalFinalMenuCost(menuItems), [menuItems]);
 
@@ -128,21 +189,79 @@ export function BudgetScreen() {
     () =>
       decorItems
         .filter((d) => decorItemCost(d) > 0 || d.amountPaid > 0)
-        .map((d) => ({ label: d.item || "Unnamed decor item", budget: decorItemCost(d), actual: d.amountPaid })),
+        .map((d) => ({ label: d.item || "Unnamed decor item", budget: decorItemCost(d), actual: d.amountPaid || 0 })),
     [decorItems]
   );
   const decorPaidTotal = useMemo(() => totalDecorPaid(decorItems), [decorItems]);
   const decorCostTotal = useMemo(() => decorProgress.reduce((a, d) => a + (d.budget || 0), 0), [decorProgress]);
 
+  const flowerProgress = useMemo(
+    () =>
+      flowerItems
+        .filter((f) => flowerArrangementCost(f) > 0 || f.amountPaid > 0)
+        .map((f) => ({ label: f.item || "Unnamed arrangement", budget: flowerArrangementCost(f), actual: f.amountPaid || 0 })),
+    [flowerItems]
+  );
+  const flowerPaidTotal = useMemo(() => totalFlowerPaid(flowerItems), [flowerItems]);
+  const flowerCostTotal = useMemo(() => flowerProgress.reduce((a, f) => a + (f.budget || 0), 0), [flowerProgress]);
+
+  const stationeryProgress = useMemo(
+    () =>
+      stationeryItems
+        .filter((x) => stationeryItemCost(x) > 0 || x.amountPaid > 0)
+        .map((x) => ({ label: x.itemName || "Unnamed item", budget: stationeryItemCost(x), actual: x.amountPaid || 0 })),
+    [stationeryItems]
+  );
+  const stationeryPaidTotal = useMemo(() => totalStationeryPaid(stationeryItems), [stationeryItems]);
+  const stationeryCostTotal = useMemo(() => stationeryProgress.reduce((a, x) => a + (x.budget || 0), 0), [stationeryProgress]);
+
+  const transportProgress = useMemo(
+    () =>
+      transportBookings
+        .filter((t) => t.cost > 0 || t.amountPaid > 0)
+        .map((t) => ({ label: t.transportFor || "Unnamed booking", budget: t.cost || 0, actual: t.amountPaid || 0 })),
+    [transportBookings]
+  );
+  const transportPaidTotal = useMemo(() => totalTransportPaid(transportBookings), [transportBookings]);
+  const transportCostTotal = useMemo(() => transportProgress.reduce((a, t) => a + (t.budget || 0), 0), [transportProgress]);
+
+  // Engagement/Bridal Shower/Bachelor(ette)/Honeymoon each carry their OWN
+  // budget field (OccasionProfile.budget, set on that occasion's own page) —
+  // deliberately separate from totalBudget above, not a slice of it (see the
+  // Wedding page's own totalBudget doc comment for the same "one number,
+  // one meaning" reasoning). It was invisible from here entirely before
+  // this section: nothing pointed a couple who came looking for it on the
+  // Budget page toward where it actually lives. Spending IS shared though —
+  // an expense tagged to one of these occasions already counts in
+  // expensesTotal above like any other, so this section is a pointer to the
+  // budget field, not a second place spend gets tallied.
+  const PRE_POST_OCCASIONS: { occasion: Occasion; route: Route }[] = [
+    { occasion: "Engagement", route: "engagement" },
+    { occasion: "BridalShower", route: "bridalshower" },
+    { occasion: "Bachelorette", route: "bachelorette" },
+    { occasion: "Honeymoon", route: "honeymoon" },
+  ];
+  const preEventBudgets = useMemo(
+    () =>
+      PRE_POST_OCCASIONS.map(({ occasion, route }) => {
+        const profile = occasionProfiles.find((p) => p.occasion === occasion) ?? null;
+        const spent = expenses.filter((e) => e.occasion === occasion).reduce((a, e) => a + (e.amount || 0), 0);
+        return { occasion, route, label: OCCASION_LABEL[occasion], budget: profile?.budget ?? 0, spent, hasProfile: !!profile };
+      }),
+    [occasionProfiles, expenses]
+  );
+
   // Total Spent counts vendor payments, the final Food & Drinks menu cost,
-  // and decor amounts paid alongside the expense log — see totalVendorPaid's,
-  // totalFinalMenuCost's, and totalDecorPaid's own doc comments (lib/ui.ts)
+  // and decor/flower/stationery amounts paid alongside the expense log — see
+  // totalVendorPaid's, totalFinalMenuCost's, totalDecorPaid's,
+  // totalFlowerPaid's, and totalStationeryPaid's own doc comments (lib/ui.ts)
   // for why: none of these previously showed up anywhere in the money
   // picture at all. Menu items are also already inside expensesTotal's
   // sibling logRows (below) for display, but NOT inside expensesTotal itself
-  // (that's Expense-only), so adding menuCostTotal/decorPaidTotal here is
-  // additive, not double-counted.
-  const totalSpent = expensesTotal + vendorPaidTotal + menuCostTotal + decorPaidTotal;
+  // (that's Expense-only), so adding menuCostTotal/decorPaidTotal/
+  // flowerPaidTotal/stationeryPaidTotal here is additive, not double-counted.
+  const totalSpent =
+    expensesTotal + vendorPaidTotal + menuCostTotal + decorPaidTotal + flowerPaidTotal + stationeryPaidTotal + transportPaidTotal;
 
   const totalContributed = useMemo(() => contributors.reduce((a, c) => a + (c.amount || 0), 0), [contributors]);
   // What the couple set on the Wedding page is the base — contributions are
@@ -284,6 +403,126 @@ export function BudgetScreen() {
 
       <div className="love-divider" />
 
+      <div className="spread" style={{ alignItems: "baseline", marginBottom: 4 }}>
+        <div className="section-title" style={{ marginBottom: 0 }}>Payment Progress by Flowers</div>
+        {flowerCostTotal > 0 && (
+          <span className="fs-13" style={{ fontWeight: 700, flex: "none" }}>
+            {money(flowerPaidTotal, currency)}{" "}
+            <span className="muted" style={{ fontWeight: 500 }}>of {money(flowerCostTotal, currency)} paid</span>
+          </span>
+        )}
+      </div>
+      {flowerProgress.length > 0 && (
+        <p className="muted fs-13" style={{ marginTop: 0, marginBottom: 12 }}>
+          Amount paid on a flower arrangement counts toward Total Spent above. Log it on the arrangement
+          itself here, not as a second expense too, or it'll get counted twice.
+        </p>
+      )}
+      {flowerProgress.length === 0 ? (
+        <div className="card">
+          <EmptyState icon={<IconBudget size={28} />} title="No flower costs logged" sub="Add a cost or a payment on Flowers to see progress here." />
+        </div>
+      ) : (
+        <div className="card" data-tour="budget-flowers-progress">
+          <GroupedBars data={flowerProgress} />
+        </div>
+      )}
+
+      <div className="love-divider" />
+
+      <div className="spread" style={{ alignItems: "baseline", marginBottom: 4 }}>
+        <div className="section-title" style={{ marginBottom: 0 }}>Payment Progress by Stationery</div>
+        {stationeryCostTotal > 0 && (
+          <span className="fs-13" style={{ fontWeight: 700, flex: "none" }}>
+            {money(stationeryPaidTotal, currency)}{" "}
+            <span className="muted" style={{ fontWeight: 500 }}>of {money(stationeryCostTotal, currency)} paid</span>
+          </span>
+        )}
+      </div>
+      {stationeryProgress.length > 0 && (
+        <p className="muted fs-13" style={{ marginTop: 0, marginBottom: 12 }}>
+          Amount paid on a stationery item counts toward Total Spent above. Log it on the item itself here,
+          not as a second expense too, or it'll get counted twice.
+        </p>
+      )}
+      {stationeryProgress.length === 0 ? (
+        <div className="card">
+          <EmptyState icon={<IconBudget size={28} />} title="No stationery costs logged" sub="Add a cost or a payment on Stationery to see progress here." />
+        </div>
+      ) : (
+        <div className="card" data-tour="budget-stationery-progress">
+          <GroupedBars data={stationeryProgress} />
+        </div>
+      )}
+
+      <div className="love-divider" />
+
+      <div className="spread" style={{ alignItems: "baseline", marginBottom: 4 }}>
+        <div className="section-title" style={{ marginBottom: 0 }}>Payment Progress by Transportation</div>
+        {transportCostTotal > 0 && (
+          <span className="fs-13" style={{ fontWeight: 700, flex: "none" }}>
+            {money(transportPaidTotal, currency)}{" "}
+            <span className="muted" style={{ fontWeight: 500 }}>of {money(transportCostTotal, currency)} paid</span>
+          </span>
+        )}
+      </div>
+      {transportProgress.length > 0 && (
+        <p className="muted fs-13" style={{ marginTop: 0, marginBottom: 12 }}>
+          Amount paid on a transportation booking counts toward Total Spent above. Log it on the booking
+          itself here, not as a second expense too, or it'll get counted twice.
+        </p>
+      )}
+      {transportProgress.length === 0 ? (
+        <div className="card">
+          <EmptyState icon={<IconBudget size={28} />} title="No transportation costs logged" sub="Add a cost or a payment on Transportation to see progress here." />
+        </div>
+      ) : (
+        <div className="card" data-tour="budget-transportation-progress">
+          <GroupedBars data={transportProgress} />
+        </div>
+      )}
+
+      <div className="love-divider" />
+
+      <div className="spread" style={{ marginBottom: 4 }}>
+        <div className="section-title" style={{ marginBottom: 0 }}>Pre &amp; Post-Wedding Budgets</div>
+      </div>
+      <p className="muted fs-13" style={{ marginTop: 0, marginBottom: 12 }}>
+        Engagement, Bridal Shower, Bachelor(ette), and Honeymoon each have their own separate budget, set on
+        that occasion's own page, not here. Spending against it still counts toward Total Spent above.
+      </p>
+      <div className="card" data-tour="budget-preevents" style={{ marginBottom: "var(--sp-4)", padding: "4px 16px" }}>
+        <div className="expense-list">
+          {preEventBudgets.map((p) => (
+            <div
+              key={p.occasion}
+              className="task"
+              role="button"
+              tabIndex={0}
+              style={{ cursor: "pointer" }}
+              onClick={() => navigate(p.route, { focus: "budget" })}
+              onKeyDown={onActivateKey(() => navigate(p.route, { focus: "budget" }))}
+            >
+              <span className="task__body">
+                <span className="task__title">{p.label}</span>
+                <span className="task__meta">
+                  <span className="muted fs-13">
+                    {p.hasProfile && p.budget > 0
+                      ? `${money(p.spent, currency)} of ${money(p.budget, currency)} spent`
+                      : "No budget set yet"}
+                  </span>
+                </span>
+              </span>
+              <span className="btn btn--ghost btn--auto" style={{ pointerEvents: "none", flex: "none" }}>
+                {p.hasProfile && p.budget > 0 ? "Open" : "Set budget"} <IconArrowRight size={14} />
+              </span>
+            </div>
+          ))}
+        </div>
+      </div>
+
+      <div className="love-divider" />
+
       <div className="spread" style={{ marginBottom: 12 }}>
         <div className="section-title" style={{ marginBottom: 0 }}>Contributors</div>
       </div>
@@ -366,6 +605,9 @@ export function BudgetScreen() {
             const goToRow = () => {
               if (row.source === "menu") navigate("menu");
               else if (row.source === "decor") navigate("decor");
+              else if (row.source === "flowers") navigate("flowers");
+              else if (row.source === "stationery") navigate("stationery");
+              else if (row.source === "transportation") navigate("transportation");
               else openEdit(row.id);
             };
             return (
@@ -391,12 +633,27 @@ export function BudgetScreen() {
                         Decor
                       </span>
                     )}
+                    {row.source === "flowers" && (
+                      <span className="pill" style={{ marginLeft: 6, color: "var(--accent-text)", background: "var(--accent-soft)", border: "none" }}>
+                        Flowers
+                      </span>
+                    )}
+                    {row.source === "stationery" && (
+                      <span className="pill" style={{ marginLeft: 6, color: "var(--accent-text)", background: "var(--accent-soft)", border: "none" }}>
+                        Stationery
+                      </span>
+                    )}
+                    {row.source === "transportation" && (
+                      <span className="pill" style={{ marginLeft: 6, color: "var(--accent-text)", background: "var(--accent-soft)", border: "none" }}>
+                        Transportation
+                      </span>
+                    )}
                   </span>
                   <span className="task__meta">
                     <span className="muted fs-13">
                       {row.source === "menu"
                         ? "Final menu item"
-                        : row.source === "decor"
+                        : row.source === "decor" || row.source === "flowers" || row.source === "stationery" || row.source === "transportation"
                           ? "Amount paid"
                           : format(fromISO(row.sortKey), "MMM d, yyyy")}
                       {row.category ? ` · ${row.category}` : ""}

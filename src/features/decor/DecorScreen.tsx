@@ -1,7 +1,7 @@
 // Decor Inventory: every decor item, grouped by location, with a stat row
 // (total cost = sum of costPerUnit * quantity, count by status). Follows the
 // same list-of-cards + BottomSheet CRUD pattern as VendorsScreen/VendorSheet.
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { EmptyState } from "../../components/EmptyState";
 import { Chip, ChipRow } from "../../components/Chip";
 import { FilterPanel } from "../../components/FilterPanel";
@@ -33,6 +33,16 @@ export function DecorScreen() {
   const [statusFilter, setStatusFilter] = useState<DecorStatus | "">("");
   const [sheetOpen, setSheetOpen] = useState(false);
   const [editId, setEditId] = useState<string | null>(null);
+  const [lightboxUrl, setLightboxUrl] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!lightboxUrl) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setLightboxUrl(null);
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [lightboxUrl]);
 
   const totalCost = useMemo(() => totalDecorCost(items), [items]);
   const totalPaid = useMemo(() => totalDecorPaid(items), [items]);
@@ -143,7 +153,13 @@ export function DecorScreen() {
                   </div>
                   <div className="taskgroup__card">
                     {list.map((d) => (
-                      <DecorRow key={d.id} item={d} currency={currency} onOpen={() => openEdit(d.id)} />
+                      <DecorRow
+                        key={d.id}
+                        item={d}
+                        currency={currency}
+                        onOpen={() => openEdit(d.id)}
+                        onViewPhoto={() => setLightboxUrl(d.photoUrl)}
+                      />
                     ))}
                   </div>
                 </section>
@@ -154,14 +170,55 @@ export function DecorScreen() {
       )}
 
       <DecorSheet open={sheetOpen} itemId={editId} onClose={() => setSheetOpen(false)} />
+
+      {lightboxUrl && (
+        <div
+          className="imglightbox"
+          role="button"
+          tabIndex={0}
+          aria-label="Close larger photo view"
+          onClick={() => setLightboxUrl(null)}
+          onKeyDown={onActivateKey(() => setLightboxUrl(null))}
+        >
+          <img src={lightboxUrl} alt="" />
+        </div>
+      )}
     </div>
   );
 }
 
-function DecorRow({ item, currency, onOpen }: { item: DecorItem; currency: string; onOpen: () => void }) {
+function DecorRow({
+  item,
+  currency,
+  onOpen,
+  onViewPhoto,
+}: {
+  item: DecorItem;
+  currency: string;
+  onOpen: () => void;
+  onViewPhoto: () => void;
+}) {
   const lineTotal = decorItemCost(item);
   return (
     <div className="task" role="button" tabIndex={0} style={{ cursor: "pointer" }} onClick={onOpen} onKeyDown={onActivateKey(onOpen)}>
+      {item.photoUrl && (
+        <button
+          className="icon-btn"
+          style={{ width: 34, height: 34, padding: 0, borderRadius: 8, flex: "none" }}
+          aria-label={`View photo for ${item.item || "this item"} larger`}
+          title="View larger"
+          onClick={(e) => {
+            e.stopPropagation();
+            onViewPhoto();
+          }}
+        >
+          <img
+            src={item.photoUrl}
+            alt=""
+            style={{ width: "100%", height: "100%", borderRadius: 8, objectFit: "cover", display: "block" }}
+          />
+        </button>
+      )}
       <span className="task__body">
         <span className="task__title">{item.item || "Untitled item"}</span>
         <span className="task__meta">

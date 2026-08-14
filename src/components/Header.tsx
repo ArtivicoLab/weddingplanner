@@ -2,7 +2,7 @@ import { useState } from "react";
 import { navigate, useRoute } from "../router";
 import { useSync } from "../stores/useSync";
 import { useSettings } from "../stores/useSettings";
-import { useDemo } from "../lib/demo";
+import { useDemo, SHOW_DEMO_INDICATORS } from "../lib/demo";
 import { openCoachTour } from "../stores/useCoachTour";
 import { routeHasTourSteps } from "./CoachTour";
 import { useInstall, type InstallPlatform } from "../stores/useInstall";
@@ -64,7 +64,7 @@ export function Header() {
           <img src="/favicon-96x96.png" alt="" aria-hidden width={22} height={22} className="appbar__brandimg" />
         </button>
         Wedding Planner
-        {demo && <span className="brand-demo" data-tour="demo-badge">Demo</span>}
+        {demo && SHOW_DEMO_INDICATORS && <span className="brand-demo" data-tour="demo-badge">Demo</span>}
       </span>
       <span className="appbar__spacer" />
       {!demo && (clickable ? (

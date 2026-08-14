@@ -73,6 +73,37 @@ import type {
   WeddingPartyMember,
 } from "../lib/types";
 
+// AttireItem.photoUrl (single string) became photoUrls (string[]) after this
+// build already shipped, so IndexedDB may still hold pre-migration records
+// with no photoUrls array at all — read them defensively here, once, at the
+// hydration boundary, instead of every render site downstream having to guard.
+function normalizeAttireItem(a: AttireItem): AttireItem {
+  if (Array.isArray(a.photoUrls)) return a;
+  const legacyUrl = (a as unknown as { photoUrl?: string }).photoUrl;
+  return { ...a, photoUrls: legacyUrl ? [legacyUrl] : [] };
+}
+
+// MusicItem.order arrived after this build shipped too — same defensive
+// read as normalizeAttireItem above. Pre-migration records get sequential
+// positions in their stored order (index + 1) rather than all tying at 0,
+// so the first reorder tap behaves predictably.
+function normalizeMusicItems(items: MusicItem[]): MusicItem[] {
+  if (items.every((m) => typeof m.order === "number")) return items;
+  // Fallback positions start ABOVE the highest real order already present,
+  // not at the item's raw array index — db.all()'s IndexedDB getAll() comes
+  // back in primary-key (id) order, not insertion or play order, so an
+  // already-migrated item's real order (e.g. 5, from a real reorder tap)
+  // could easily land at an early array index and collide with a
+  // legacy item that would otherwise also be assigned 5 here. Confirmed
+  // live as a real bug this session — the collision doesn't crash (ties
+  // just fall back to createdAt, see MusicScreen's sort), but it silently
+  // no-ops that pair's reorder arrows and produces an order that doesn't
+  // match what normalizeMusicItems' own contract promises.
+  const maxOrder = items.reduce((max, m) => (typeof m.order === "number" ? Math.max(max, m.order) : max), 0);
+  let next = maxOrder + 1;
+  return items.map((m) => (typeof m.order === "number" ? m : { ...m, order: next++ }));
+}
+
 async function loadStores() {
   const [
     tasks, expenses, rooms, guests, vendors, venueOptions, weddingParty, aisleOrder, contributors,
@@ -96,11 +127,11 @@ async function loadStores() {
     db.all<MoodboardImage>("moodboardImages"),
     db.all<DecorItem>("decorItems"),
     db.all<FlowerArrangement>("flowerArrangements"),
-    db.all<AttireItem>("attireItems"),
+    db.all<AttireItem>("attireItems").then((items) => items.map(normalizeAttireItem)),
     db.all<AccommodationBooking>("accommodationBookings"),
     db.all<TransportBooking>("transportBookings"),
     db.all<ScheduleItem>("scheduleItems"),
-    db.all<MusicItem>("musicItems"),
+    db.all<MusicItem>("musicItems").then(normalizeMusicItems),
     db.all<PackingItem>("packingItems"),
     db.all<ShotListItem>("shotListItems"),
     db.all<MenuItem>("menuItems"),

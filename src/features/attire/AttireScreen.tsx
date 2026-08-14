@@ -2,23 +2,57 @@
 // occasion filter chip row (General + OCCASIONS, same pattern as
 // BudgetScreen's occasion filter). Follows the same list-of-cards +
 // BottomSheet CRUD pattern as VendorsScreen/VendorSheet.
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { BottomSheet } from "../../components/BottomSheet";
 import { EmptyState } from "../../components/EmptyState";
 import { Chip, ChipRow } from "../../components/Chip";
 import { FilterPanel } from "../../components/FilterPanel";
 import { PageTourButton } from "../../components/PageTourButton";
-import { IconPlus } from "../../components/icons";
+import { IconChevron, IconChevronLeft, IconClose, IconEdit, IconPlus, IconTrash } from "../../components/icons";
 import { useAttire } from "../../stores/useAttire";
+import { confirmDialog } from "../../stores/useConfirm";
+import { useToast } from "../../stores/useToast";
 import { onActivateKey } from "../../lib/a11y";
 import { OCCASIONS, OCCASION_LABEL, type AttireItem, type Occasion } from "../../lib/types";
 import { AttireSheet } from "./AttireSheet";
 
 export function AttireScreen() {
-  const { items } = useAttire();
+  const { items, remove } = useAttire();
+  const { show } = useToast();
 
   const [occasionFilter, setOccasionFilter] = useState<Occasion | "" | "__all">("__all");
   const [sheetOpen, setSheetOpen] = useState(false);
   const [editId, setEditId] = useState<string | null>(null);
+  const [viewId, setViewId] = useState<string | null>(null);
+  const [lightbox, setLightbox] = useState<{ itemId: string; index: number } | null>(null);
+  const viewItem = viewId ? items.find((i) => i.id === viewId) ?? null : null;
+  const lightboxItem = lightbox ? items.find((i) => i.id === lightbox.itemId) ?? null : null;
+
+  useEffect(() => {
+    if (!lightbox || !lightboxItem) return;
+    const count = lightboxItem.photoUrls.length;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setLightbox(null);
+      else if (e.key === "ArrowRight") setLightbox((lb) => (lb ? { ...lb, index: (lb.index + 1) % count } : lb));
+      else if (e.key === "ArrowLeft") setLightbox((lb) => (lb ? { ...lb, index: (lb.index - 1 + count) % count } : lb));
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [lightbox, lightboxItem]);
+
+  async function handleDelete(id: string) {
+    const ok = await confirmDialog({
+      title: "Remove this item?",
+      message: "This can't be undone.",
+      confirmLabel: "Remove",
+      danger: true,
+    });
+    if (!ok) return;
+    remove(id);
+    setLightbox(null);
+    setViewId(null);
+    show({ message: "Item removed" });
+  }
 
   const filtered = useMemo(
     () => (occasionFilter === "__all" ? items : items.filter((a) => a.occasion === occasionFilter)),
@@ -101,7 +135,14 @@ export function AttireScreen() {
                   </div>
                   <div className="taskgroup__card">
                     {list.map((a) => (
-                      <AttireRow key={a.id} item={a} onOpen={() => openEdit(a.id)} />
+                      <AttireRow
+                        key={a.id}
+                        item={a}
+                        onOpen={() => setViewId(a.id)}
+                        onViewPhoto={(index) => setLightbox({ itemId: a.id, index })}
+                        onEdit={() => openEdit(a.id)}
+                        onRemove={() => void handleDelete(a.id)}
+                      />
                     ))}
                   </div>
                 </section>
@@ -112,13 +153,171 @@ export function AttireScreen() {
       )}
 
       <AttireSheet open={sheetOpen} itemId={editId} onClose={() => setSheetOpen(false)} />
+
+      <AttireDetailSheet
+        item={viewItem}
+        onClose={() => setViewId(null)}
+        onViewPhoto={(itemId, index) => {
+          // Only one overlay open at a time — otherwise the detail sheet and
+          // the photo lightbox stack on top of each other.
+          setViewId(null);
+          setLightbox({ itemId, index });
+        }}
+      />
+
+      {lightbox && lightboxItem && (
+        <div
+          className="imglightbox"
+          role="button"
+          tabIndex={0}
+          aria-label="Close larger photo view"
+          onClick={() => setLightbox(null)}
+          onKeyDown={onActivateKey(() => setLightbox(null))}
+        >
+          <div className="imglightbox__bar" onClick={(e) => e.stopPropagation()}>
+            <span className="imglightbox__caption">
+              {attireLightboxLabel(lightboxItem)}
+              {lightboxItem.photoUrls.length > 1 && ` · Photo ${lightbox.index + 1} of ${lightboxItem.photoUrls.length}`}
+            </span>
+            <span className="imglightbox__actions">
+              <button className="icon-btn" aria-label="Close" onClick={() => setLightbox(null)}>
+                <IconClose size={16} />
+              </button>
+            </span>
+          </div>
+
+          <img src={lightboxItem.photoUrls[lightbox.index]} alt="" />
+
+          {lightboxItem.photoUrls.length > 1 && (
+            <>
+              <button
+                className="icon-btn imglightbox__prev"
+                aria-label="Previous photo"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  const count = lightboxItem.photoUrls.length;
+                  setLightbox((lb) => (lb ? { ...lb, index: (lb.index - 1 + count) % count } : lb));
+                }}
+              >
+                <IconChevronLeft size={20} />
+              </button>
+              <button
+                className="icon-btn imglightbox__next"
+                aria-label="Next photo"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  const count = lightboxItem.photoUrls.length;
+                  setLightbox((lb) => (lb ? { ...lb, index: (lb.index + 1) % count } : lb));
+                }}
+              >
+                <IconChevron size={20} />
+              </button>
+            </>
+          )}
+        </div>
+      )}
     </div>
   );
 }
 
-function AttireRow({ item, onOpen }: { item: AttireItem; onOpen: () => void }) {
+function attireLightboxLabel(item: AttireItem): string {
+  return `${item.category} for ${item.forPersonOrRole || "Unassigned"}`;
+}
+
+function AttireDetailSheet({
+  item,
+  onClose,
+  onViewPhoto,
+}: {
+  item: AttireItem | null;
+  onClose: () => void;
+  onViewPhoto: (itemId: string, index: number) => void;
+}) {
+  return (
+    <BottomSheet open={!!item} title={item ? attireLightboxLabel(item) : undefined} onClose={onClose}>
+      {item && (
+        <>
+          <div className="field">
+            <div className="field__label">Occasion</div>
+            <p style={{ margin: 0 }}>{item.occasion ? OCCASION_LABEL[item.occasion] : "General"}</p>
+          </div>
+
+          {item.notes && (
+            <div className="field">
+              <div className="field__label">Notes</div>
+              <p style={{ margin: 0, whiteSpace: "pre-wrap" }}>{item.notes}</p>
+            </div>
+          )}
+
+          {item.photoUrls.length > 0 && (
+            <div className="field">
+              <div className="field__label">Photos</div>
+              <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                {item.photoUrls.map((url, i) => (
+                  <button
+                    key={i}
+                    className="icon-btn"
+                    style={{ width: 64, height: 64, padding: 0, borderRadius: 10 }}
+                    aria-label={`View photo ${i + 1} larger`}
+                    onClick={() => onViewPhoto(item.id, i)}
+                  >
+                    <img
+                      src={url}
+                      alt=""
+                      style={{ width: "100%", height: "100%", borderRadius: 10, objectFit: "cover", display: "block" }}
+                    />
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+        </>
+      )}
+    </BottomSheet>
+  );
+}
+
+function AttireRow({
+  item,
+  onOpen,
+  onViewPhoto,
+  onEdit,
+  onRemove,
+}: {
+  item: AttireItem;
+  onOpen: () => void;
+  onEdit: () => void;
+  onRemove: () => void;
+  onViewPhoto: (index: number) => void;
+}) {
+  const photos = item.photoUrls.slice(0, 3);
+  const extra = item.photoUrls.length - photos.length;
   return (
     <div className="task" role="button" tabIndex={0} style={{ cursor: "pointer" }} onClick={onOpen} onKeyDown={onActivateKey(onOpen)}>
+      {photos.length > 0 && (
+        <span style={{ display: "flex", gap: 4, flex: "none" }}>
+          {photos.map((url, i) => (
+            <button
+              key={i}
+              className="icon-btn"
+              style={{ width: 34, height: 34, padding: 0, borderRadius: 8 }}
+              aria-label={`View photo ${i + 1} for ${item.forPersonOrRole || "this item"} larger`}
+              title="View larger"
+              onClick={(e) => {
+                e.stopPropagation();
+                onViewPhoto(i);
+              }}
+            >
+              <img
+                src={url}
+                alt=""
+                style={{ width: "100%", height: "100%", borderRadius: 8, objectFit: "cover", display: "block" }}
+              />
+            </button>
+          ))}
+          {extra > 0 && <span className="dotchip" style={{ alignSelf: "center" }}>+{extra}</span>}
+        </span>
+      )}
       <span className="task__body">
         <span className="task__title">{item.category}</span>
         <span className="task__meta">
@@ -126,6 +325,26 @@ function AttireRow({ item, onOpen }: { item: AttireItem; onOpen: () => void }) {
           {item.notes && <span className="muted fs-13">{item.notes}</span>}
         </span>
       </span>
+      <button
+        className="icon-btn"
+        aria-label={`Edit ${item.forPersonOrRole || "this item"}`}
+        onClick={(e) => {
+          e.stopPropagation();
+          onEdit();
+        }}
+      >
+        <IconEdit size={15} />
+      </button>
+      <button
+        className="icon-btn"
+        aria-label={`Remove ${item.forPersonOrRole || "this item"}`}
+        onClick={(e) => {
+          e.stopPropagation();
+          onRemove();
+        }}
+      >
+        <IconTrash size={15} />
+      </button>
     </div>
   );
 }

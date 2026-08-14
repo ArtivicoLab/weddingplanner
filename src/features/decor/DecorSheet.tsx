@@ -203,6 +203,21 @@ export function DecorSheet({ open, itemId, onClose }: Props) {
 
       <ImageUrlField id="decor-photo" label="Photo URL" value={photoUrl} onChange={setPhotoUrl} />
 
+      {photoUrl.trim() && (
+        <div
+          style={{
+            width: "100%",
+            aspectRatio: "16 / 9",
+            borderRadius: "var(--r-input)",
+            overflow: "hidden",
+            background: "var(--surface-2)",
+            marginBottom: 16,
+          }}
+        >
+          <img src={photoUrl.trim()} alt="" style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }} />
+        </div>
+      )}
+
       <div className="field">
         <label className="field__label" htmlFor="decor-notes">Notes</label>
         <textarea id="decor-notes" className="textarea" value={notes} onChange={(e) => setNotes(e.target.value)} />

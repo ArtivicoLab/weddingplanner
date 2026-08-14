@@ -32,6 +32,20 @@ import type { WeddingPartyMember, WeddingSide } from "../../lib/types";
 
 const SIDES: WeddingSide[] = ["Bride", "Groom"];
 
+// Every section here is read-only, compiled from somewhere else in the app
+// (see the file-top comment) — without a way back, fixing a typo you spot on
+// the printed guide means hunting down which screen actually owns it (Aisle
+// Order living inside the Wedding Party screen's own second tab was the
+// complaint that prompted this: nothing on this page said so). Hidden on
+// print — a paper copy has no screen to jump to.
+function GuideEditLink({ route, query, label }: { route: Route; query?: Record<string, string>; label: string }) {
+  return (
+    <button type="button" className="guide-editlink no-print" onClick={() => navigate(route, query)}>
+      {label} <IconExternalLink size={12} />
+    </button>
+  );
+}
+
 export function WeddingDayGuideScreen() {
   const settings = useSettings();
   const { items: vendors } = useVendors();
@@ -143,10 +157,11 @@ export function WeddingDayGuideScreen() {
       ) : (
         <div className="printable-guide">
           <section className="card" style={{ marginBottom: "var(--sp-4)" }}>
-            <div className="section-title" style={{ marginTop: 0 }}>
+            <div className="section-title" style={{ marginTop: 0, display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
               <span style={{ display: "inline-flex", alignItems: "center", gap: 8 }}>
                 <IconWedding size={16} /> Couple
               </span>
+              <GuideEditLink route="wedding" label="Edit" />
             </div>
             <div className="grid-2">
               <div>
@@ -220,10 +235,11 @@ export function WeddingDayGuideScreen() {
           </section>
 
           <section style={{ marginBottom: "var(--sp-4)" }}>
-            <div className="section-title">
+            <div className="section-title" style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
               <span style={{ display: "inline-flex", alignItems: "center", gap: 8 }}>
                 <IconVendors size={16} /> Key Contacts
               </span>
+              <GuideEditLink route="vendors" label="Edit" />
             </div>
             {vendors.length === 0 ? (
               <div className="card"><p className="muted fs-13" style={{ margin: 0 }}>No vendors added yet.</p></div>
@@ -255,10 +271,11 @@ export function WeddingDayGuideScreen() {
           </section>
 
           <section style={{ marginBottom: "var(--sp-4)" }}>
-            <div className="section-title">
+            <div className="section-title" style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
               <span style={{ display: "inline-flex", alignItems: "center", gap: 8 }}>
                 <IconWeddingParty size={16} /> Wedding Party
               </span>
+              <GuideEditLink route="weddingparty" label="Edit" />
             </div>
             {partyMembers.length === 0 ? (
               <div className="card"><p className="muted fs-13" style={{ margin: 0 }}>No wedding party members added yet.</p></div>
@@ -283,7 +300,10 @@ export function WeddingDayGuideScreen() {
           </section>
 
           <section>
-            <div className="section-title">Aisle Order</div>
+            <div className="section-title" style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
+              Aisle Order
+              <GuideEditLink route="weddingparty" query={{ tab: "aisle" }} label="Edit" />
+            </div>
             {sortedAisle.length === 0 ? (
               <div className="card"><p className="muted fs-13" style={{ margin: 0 }}>No processional order set yet.</p></div>
             ) : (
@@ -308,10 +328,11 @@ export function WeddingDayGuideScreen() {
           </section>
 
           <section style={{ marginTop: "var(--sp-4)", marginBottom: "var(--sp-4)" }} data-tour="guide-itinerary">
-            <div className="section-title">
+            <div className="section-title" style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
               <span style={{ display: "inline-flex", alignItems: "center", gap: 8 }}>
                 <IconSchedule size={16} /> Wedding Day Itinerary
               </span>
+              <GuideEditLink route="itinerary" label="Edit" />
             </div>
             {weddingDayItinerary.length === 0 ? (
               <div className="card"><p className="muted fs-13" style={{ margin: 0 }}>No itinerary items set yet.</p></div>
@@ -343,10 +364,11 @@ export function WeddingDayGuideScreen() {
           </section>
 
           <section>
-            <div className="section-title">
+            <div className="section-title" style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
               <span style={{ display: "inline-flex", alignItems: "center", gap: 8 }}>
                 <IconSeat size={16} /> Seating (Reception)
               </span>
+              <GuideEditLink route="seating" label="Edit" />
             </div>
             {receptionRooms.length === 0 ? (
               <div className="card"><p className="muted fs-13" style={{ margin: 0 }}>No reception tables set up yet.</p></div>

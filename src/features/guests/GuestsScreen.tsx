@@ -16,7 +16,7 @@ import { FilterPanel } from "../../components/FilterPanel";
 import { PageTourButton } from "../../components/PageTourButton";
 import { BottomSheet } from "../../components/BottomSheet";
 import { Segmented } from "../../components/Segmented";
-import { IconGuests, IconPlus, IconSeat, IconSearch, IconSwap, IconUpload, IconPrint, IconChevronDown, IconChevronUp, IconGiftGiven, IconMail } from "../../components/icons";
+import { IconGuests, IconPlus, IconSeat, IconSearch, IconSwap, IconUpload, IconPrint, IconChevronDown, IconChevronUp, IconGiftGiven, IconMail, IconSaveTheDate } from "../../components/icons";
 import { GuestTagChip, ChildChip } from "../../components/GuestTagChip";
 import { useGuests } from "../../stores/useGuests";
 import { useRooms } from "../../stores/useRooms";
@@ -710,6 +710,7 @@ function UnseatedGroup({
   onOpenGuest: (id: string) => void;
   onAssignSeat?: (guestId: string) => void;
 }) {
+  const { update: updateGuest } = useGuests();
   const cfg = UNSEATED_VARIANT[variant];
   return (
     <div className="tablegroup tablegroup--unseated">
@@ -739,13 +740,41 @@ function UnseatedGroup({
               >
                 {initials(g.name)}
               </button>
-              <button
+              <span
                 className="task__body"
-                style={{ background: "none", border: "none", textAlign: "left", padding: 0, cursor: "pointer" }}
+                role="button"
+                tabIndex={0}
+                style={{ display: "block", textAlign: "left", cursor: "pointer" }}
                 onClick={() => onOpenGuest(g.id)}
+                onKeyDown={onActivateKey(() => onOpenGuest(g.id))}
               >
                 <span className="task__title">
                   {g.name || "Unnamed guest"}
+                  <button
+                    type="button"
+                    title={g.saveTheDateSent ? "Save the date sent, tap to undo" : "Save the date not sent yet, tap to mark sent"}
+                    aria-label={
+                      g.saveTheDateSent
+                        ? `Save the date sent to ${g.name || "this guest"}, tap to undo`
+                        : `Mark save the date sent to ${g.name || "this guest"}`
+                    }
+                    style={{
+                      display: "inline-flex",
+                      verticalAlign: -2,
+                      marginLeft: 5,
+                      border: "none",
+                      background: "none",
+                      padding: 0,
+                      cursor: "pointer",
+                      color: g.saveTheDateSent ? "var(--success)" : "var(--muted)",
+                    }}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      updateGuest(g.id, { saveTheDateSent: !g.saveTheDateSent });
+                    }}
+                  >
+                    <IconSaveTheDate size={13} aria-hidden />
+                  </button>
                   {!g.invitationSent && (
                     <span
                       title={g.rsvp === "Yes" ? "Attending, but invitation not sent yet" : "Invitation not sent yet"}
@@ -773,7 +802,7 @@ function UnseatedGroup({
                     </>
                   )}
                 </span>
-              </button>
+              </span>
               {onAssignSeat && (
                 <button className="btn btn--ghost btn--auto" style={{ flex: "none" }} onClick={() => onAssignSeat(g.id)}>
                   <IconSeat size={14} /> Assign seat
@@ -850,6 +879,7 @@ function TableGroup({
   open: boolean;
   onToggle: () => void;
 }) {
+  const { update: updateGuest } = useGuests();
   const seatCountLabel = `${guests.length} of ${room.seats} seats`;
   const hasOpenSeats = emptySeats.length > 0;
   const MAX_TAG_CHIPS = 3;
@@ -906,6 +936,31 @@ function TableGroup({
                 <span className="task__body">
                   <span className="task__title">
                     {g.name || "Unnamed guest"}
+                    <button
+                      type="button"
+                      title={g.saveTheDateSent ? "Save the date sent, tap to undo" : "Save the date not sent yet, tap to mark sent"}
+                      aria-label={
+                        g.saveTheDateSent
+                          ? `Save the date sent to ${g.name || "this guest"}, tap to undo`
+                          : `Mark save the date sent to ${g.name || "this guest"}`
+                      }
+                      style={{
+                        display: "inline-flex",
+                        verticalAlign: -2,
+                        marginLeft: 5,
+                        border: "none",
+                        background: "none",
+                        padding: 0,
+                        cursor: "pointer",
+                        color: g.saveTheDateSent ? "var(--success)" : "var(--muted)",
+                      }}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        updateGuest(g.id, { saveTheDateSent: !g.saveTheDateSent });
+                      }}
+                    >
+                      <IconSaveTheDate size={13} aria-hidden />
+                    </button>
                     {!g.invitationSent && (
                       <span
                         title={g.rsvp === "Yes" ? "Attending, but invitation not sent yet" : "Invitation not sent yet"}

@@ -14,16 +14,23 @@ import { format, fromISO, formatTimeOfDay } from "../../lib/dates";
 import type { AccommodationBooking } from "../../lib/types";
 import { AccommodationSheet } from "./AccommodationSheet";
 
+type AccommodationFilter = "wedding" | "honeymoon" | "all";
+
 export function AccommodationScreen() {
   const { items } = useAccommodation();
 
-  const [showHoneymoon, setShowHoneymoon] = useState(false);
+  const [filter, setFilter] = useState<AccommodationFilter>("wedding");
   const [sheetOpen, setSheetOpen] = useState(false);
   const [editId, setEditId] = useState<string | null>(null);
 
   const filtered = useMemo(
-    () => (showHoneymoon ? items : items.filter((a) => a.occasion !== "Honeymoon")),
-    [items, showHoneymoon]
+    () =>
+      filter === "all"
+        ? items
+        : filter === "honeymoon"
+          ? items.filter((a) => a.occasion === "Honeymoon")
+          : items.filter((a) => a.occasion !== "Honeymoon"),
+    [items, filter]
   );
 
   const sorted = useMemo(
@@ -82,8 +89,9 @@ export function AccommodationScreen() {
           <div className="field">
             <div className="field__label">Filter</div>
             <ChipRow>
-              <Chip active={!showHoneymoon} onClick={() => setShowHoneymoon(false)}>Wedding room block</Chip>
-              <Chip active={showHoneymoon} onClick={() => setShowHoneymoon(true)}>Include Honeymoon</Chip>
+              <Chip active={filter === "wedding"} onClick={() => setFilter("wedding")}>Wedding room block</Chip>
+              <Chip active={filter === "honeymoon"} onClick={() => setFilter("honeymoon")}>Honeymoon</Chip>
+              <Chip active={filter === "all"} onClick={() => setFilter("all")}>All</Chip>
             </ChipRow>
           </div>
 

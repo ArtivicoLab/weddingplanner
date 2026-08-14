@@ -76,7 +76,7 @@ import {
   BookOpen,
   CalendarCheck,
   HelpCircle,
-  Gem,
+  Sparkle,
   Umbrella,
   PartyPopper,
   Plane,
@@ -84,8 +84,15 @@ import {
   GitCompare,
   ShieldAlert,
   Mic,
+  MicVocal,
   Disc3,
   Headphones,
+  Music2,
+  Music4,
+  Piano,
+  Guitar,
+  Radio,
+  AudioLines,
   Martini,
   Cake,
   Utensils,
@@ -182,7 +189,7 @@ export const IconMenu = UtensilsCrossed;
 export const IconWeddingDayGuide = BookOpen;
 export const IconAppointments = CalendarCheck;
 export const IconVendorQuestions = HelpCircle;
-export const IconEngagement = Gem;
+export const IconEngagement = Sparkle;
 export const IconBridalShower = Umbrella;
 export const IconBachelorette = PartyPopper;
 export const IconHoneymoon = Plane;
@@ -190,6 +197,18 @@ export const IconGiftsReceived = Mailbox;
 export const IconVendorComparison = GitCompare;
 export const IconEmergency = ShieldAlert;
 export const IconSpeeches = Mic;
+
+// ---- Music: a small varied family for song rows/credits (MUSIC_NOTE_ICONS
+// in lib/ui-space picks one per song, hashed by id, so a playlist reads as a
+// mix of notes/instruments instead of one repeated glyph) ----
+export const IconMusicNote2 = Music2;
+export const IconMusicNote4 = Music4;
+export const IconVinyl = Disc3;
+export const IconMicVocal = MicVocal;
+export const IconPiano = Piano;
+export const IconGuitar = Guitar;
+export const IconRadio = Radio;
+export const IconAudioLines = AudioLines;
 
 // ---- Seating: Floor Plan Elements (non-seating landmarks) ----
 export const IconDanceFloor = Disc3;

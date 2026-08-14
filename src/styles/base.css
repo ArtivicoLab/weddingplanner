@@ -1323,6 +1323,37 @@ img { max-width: 100%; display: block; }
 }
 .input:focus, .select:focus, .textarea:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
 .textarea { resize: vertical; min-height: 72px; }
+/* One-shot "you're here" glow for a field a deep link lands you directly on
+   (e.g. Budget page's "Set budget"/"Open" pointer for Engagement/Bridal
+   Shower/Bachelor(ette)/Honeymoon) — lights up bright, then fades back to
+   normal on its own. Applied to the wrapping .field via JS (a class
+   removed after the animation ends), not left on permanently, so it reads
+   as "look here" once, not a lasting state. */
+.field--highlight .input,
+.field--highlight .select {
+  animation: field-glow 1.8s var(--ease) 1;
+}
+/* Same one-shot glow, applied directly to a non-field element (e.g. the
+   read-only Budget stat tile a deep link stops at FIRST, before moving on
+   to the real editable field) rather than a nested .input/.select. */
+.highlight-flash {
+  animation: field-glow 1.8s var(--ease) 1;
+}
+@keyframes field-glow {
+  0% { box-shadow: 0 0 0 3px var(--accent), 0 0 18px 3px color-mix(in srgb, var(--accent) 55%, transparent); border-color: var(--accent); }
+  100% { box-shadow: 0 0 0 0 transparent; border-color: var(--hairline); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .field--highlight .input,
+  .field--highlight .select {
+    animation: none;
+    box-shadow: 0 0 0 3px var(--accent);
+  }
+  .highlight-flash {
+    animation: none;
+    box-shadow: 0 0 0 3px var(--accent);
+  }
+}
 .field-row { display: grid; grid-template-columns: 1fr 1fr; gap: var(--sp-3); }
 
 /* ---------- Settings screen: section rhythm (mockup: 36px above a section
@@ -1475,6 +1506,35 @@ img { max-width: 100%; display: block; }
   box-shadow: var(--shadow);
   cursor: default;
 }
+.imglightbox__bar {
+  position: absolute;
+  top: 20px;
+  left: 20px;
+  right: 20px;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  background: var(--surface);
+  border: 1px solid var(--hairline);
+  border-radius: var(--r-card);
+  box-shadow: var(--shadow-sm);
+  padding: 8px 10px 8px 14px;
+  cursor: default;
+}
+.imglightbox__caption { font-size: 13px; font-weight: 600; }
+.imglightbox__actions { display: flex; align-items: center; gap: 8px; }
+.imglightbox__prev,
+.imglightbox__next {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 1;
+}
+.imglightbox__prev { left: 12px; }
+.imglightbox__next { right: 12px; }
 .sheet {
   position: fixed;
   left: 0; right: 0; bottom: 0;
@@ -1789,6 +1849,20 @@ img { max-width: 100%; display: block; }
   background: linear-gradient(120deg, var(--accent-soft), var(--surface) 70%, var(--accent-2-soft));
   border: 1px solid var(--hairline);
   box-shadow: var(--shadow-sm);
+  transition: background 400ms var(--ease), backdrop-filter 400ms var(--ease);
+}
+/* Final 24 hours: the background fireworks (WeddingFireworks.tsx, a fixed
+   z-index:-1 layer behind the whole app) are otherwise fully hidden behind
+   this card's own opaque gradient — frosted glass instead, same
+   color-mix(surface, transparent) + backdrop-filter technique the Sidebar
+   and mobile app bar already use elsewhere, so the countdown card itself
+   goes see-through and the fireworks show faintly behind it. Reaches UP
+   from .wcd's own modifier class via :has() rather than DashboardScreen/
+   WeddingScreen (both of which just wrap <WeddingCountdown> in a plain
+   .hero) needing to know anything about the final-day state themselves. */
+.hero:has(.wcd--final-day) {
+  background: color-mix(in srgb, var(--surface) 55%, transparent);
+  backdrop-filter: blur(8px);
 }
 .hero-art { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
 .hero-art span {
@@ -2102,6 +2176,260 @@ img { max-width: 100%; display: block; }
      static gold tick on the wire still reads as part of the design. */
   .wcd__wireglint { animation: none; }
   .wcd__burst { display: none; }
+}
+
+/* ---- final-countdown fireworks (WeddingFireworks.tsx) ----
+   Mounted once under 24 hours remain. Portaled to document.body — NOT for
+   BottomSheet's usual reason (escaping .app__main's stacking context to
+   paint on TOP of everything), the opposite: this needs to be an ambient
+   BACKGROUND layer, same relationship .petalfall already has to real page
+   content (.app__col is explicitly z-index:1 specifically to paint above
+   .petalfall's z-index:0 — see that comment). Since WeddingCountdown lives
+   deep inside .app__main's OWN isolated stacking context, a fixed div
+   rendered there without a portal would be trapped compositing as part of
+   .app__main's layer and could never paint behind .app__col regardless of
+   its own z-index. Portaling straight to document.body with a NEGATIVE
+   z-index sidesteps that: negative-z-index positioned content reliably
+   paints behind an ancestor's own non-positioned (static/auto) normal-flow
+   content per the stacking spec, which is exactly what #root (containing
+   the whole real app) is. pointer-events: none throughout — a celebration
+   layer, never a click target. */
+.wcd-fwk {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+  pointer-events: none;
+}
+.wcd-fwk__shell {
+  position: absolute;
+  bottom: 0;
+  width: 0;
+  height: 0;
+}
+/* The shared "elevator": rises from the bottom edge to its apex then holds
+   there (a repeat 0%-42% rise, 42%-100% parked) until the next loop snaps
+   it back to the origin — one timeline that both the rocket trail and the
+   burst's sparks ride, so they can never drift out of sync with each other. */
+.wcd-fwk__riser {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  width: 0;
+  height: 0;
+  animation-name: wcd-fwk-rise;
+  animation-timing-function: cubic-bezier(0.22, 0.61, 0.36, 1);
+  animation-iteration-count: infinite;
+}
+@keyframes wcd-fwk-rise {
+  0% { transform: translateY(0); }
+  42% { transform: translateY(var(--rise)); }
+  100% { transform: translateY(var(--rise)); }
+}
+.wcd-fwk__rocket {
+  position: absolute;
+  left: -3px;
+  bottom: 0;
+  width: 6px;
+  height: 16px;
+  border-radius: 3px;
+  /* black-or-white per shell, set inline (WeddingFireworks.tsx's TONES) —
+     this is just a same-shape fallback */
+  background: linear-gradient(to top, transparent, var(--ink));
+  animation-name: wcd-fwk-rocket-fade;
+  animation-timing-function: linear;
+  animation-iteration-count: infinite;
+}
+@keyframes wcd-fwk-rocket-fade {
+  0%, 40% { opacity: 1; }
+  46%, 100% { opacity: 0; }
+}
+/* Sparks stay collapsed/invisible for the SAME 0%-42% the riser spends
+   climbing (so they never show mid-flight), pop out right as the rocket
+   fades, radiate outward along their own random --dx/--dy, and droop a
+   little at the tail — same gravity-in-the-keyframes trick as the wedding
+   day petal burst above. Positioned relative to .riser, so its translateY
+   already carries them to full height for free; --dx/--dy only add the
+   LOCAL outward motion, not the climb. */
+.wcd-fwk__spark {
+  position: absolute;
+  left: -3px;
+  top: -3px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  /* fill + a glow in the OPPOSITE tone, both set inline per spark
+     (WeddingFireworks.tsx's TONES) — a black spark alone would vanish on
+     the dark theme, a white one alone would vanish on the light theme, so
+     the contrasting halo is what actually keeps either visible in both */
+  box-shadow: 0 0 7px 2px rgba(0, 0, 0, 0.4);
+  animation-name: wcd-fwk-spark;
+  animation-timing-function: ease-out;
+  animation-iteration-count: infinite;
+}
+@keyframes wcd-fwk-spark {
+  0%, 42% { transform: translate(0, 0) scale(0.4); opacity: 0; }
+  46% { transform: translate(0, 0) scale(1); opacity: 1; }
+  78% { transform: translate(var(--dx), var(--dy)) scale(0.9); opacity: 0.9; }
+  100% { transform: translate(calc(var(--dx) * 1.15), calc(var(--dy) * 1.15 + 22px)) scale(0.5); opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .wcd-fwk { display: none; }
+}
+/* The accompanying banner is NOT gated by reduced-motion in JS (unlike the
+   shells above) — it's static text, the message itself isn't motion, same
+   "keep the content, cut the motion" call already made for the journey
+   wire's glint. Deliberately NOT pushed to the same background layer as
+   the fireworks above (positive z-index, not -1) — it's a message meant to
+   actually be read, and a background-layer banner would spend most of its
+   24 hours hidden behind whatever real content happens to be on screen. */
+.wcd-fwk-banner {
+  position: fixed;
+  /* Below .appbar (mobile top bar — brand/install button, Demo badge, sync
+     pill, Settings avatar), not on top of it: .appbar is normal document
+     flow (not fixed, see corner-decoration's own note on that), so it only
+     collides with this FIXED banner while scrolled to the top of the page
+     — but that's the default state on landing, so it matters. ~52px clears
+     .appbar's own padding + content row (same "hardcode a known-chrome
+     clearance" precedent .toaster/.liveticker already use for the tab bar
+     at the bottom, 84px). .appbar is mobile-only (hidden >=900px), so
+     desktop gets a much smaller top offset — there's no top bar to clear. */
+  top: calc(var(--safe-top) + 62px);
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 21;
+  max-width: min(92vw, 420px);
+  padding: 10px 22px;
+  border-radius: var(--r-pill);
+  background: var(--surface);
+  border: 1px solid var(--hairline);
+  box-shadow: var(--shadow);
+  text-align: center;
+  pointer-events: none;
+}
+@media (min-width: 900px) {
+  .wcd-fwk-banner { top: calc(var(--safe-top) + 14px); }
+}
+.wcd-fwk-banner__text {
+  font-family: var(--font-display);
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--ink);
+}
+.wcd-fwk-banner__text em {
+  font-style: italic;
+  font-weight: 500;
+  color: var(--accent-text);
+}
+
+/* ---- the credits rolls (SoundtrackCredits.tsx) ----
+   Film credits for the Music playlist and the Speeches lineup, under the
+   Dashboard countdown: songs on the left, speeches on the right, each a
+   masked viewport with its list rolling bottom-to-top forever. Each column
+   is its own button (opens Music / Speeches), styled as pure typography —
+   no card chrome, they belong to the hero's paper like the watermark does.
+   With only one column present, it centers alone at the single-roll width. */
+.sndcred-duo {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  justify-content: center;
+  gap: 32px;
+  width: min(100%, 760px);
+  margin: 18px auto 0;
+}
+@media (max-width: 599px) {
+  .sndcred-duo { flex-direction: column; gap: 14px; }
+}
+.sndcred {
+  position: relative;
+  display: block;
+  flex: 1;
+  min-width: 0;
+  max-width: 420px;
+  margin: 0 auto;
+  padding: 0;
+  border: none;
+  background: none;
+  text-align: center;
+  cursor: pointer;
+}
+.sndcred__head {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: var(--muted);
+  margin-bottom: 10px;
+}
+.sndcred:hover .sndcred__head { color: var(--accent-text); }
+.sndcred__rule {
+  flex: 1;
+  height: 1px;
+  background: linear-gradient(to right, transparent, var(--hairline));
+}
+.sndcred__rule:last-child {
+  background: linear-gradient(to left, transparent, var(--hairline));
+}
+.sndcred__viewport {
+  display: block;
+  height: 118px;
+  overflow: hidden;
+  /* end-credits fade at both edges — songs surface out of the darkness at
+     the bottom and dissolve at the top, no hard clipping */
+  -webkit-mask-image: linear-gradient(to bottom, transparent, #000 26%, #000 74%, transparent);
+  mask-image: linear-gradient(to bottom, transparent, #000 26%, #000 74%, transparent);
+}
+.sndcred__roll {
+  display: block;
+  animation: sndcred-roll 24s linear infinite;
+  will-change: transform;
+}
+/* Spacing via margin (not gap) so each duplicated half's height includes
+   its trailing space — translateY(-50%) then lands exactly on the seam and
+   the loop point is invisible. */
+.sndcred__credit {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-bottom: 20px;
+}
+.sndcred__role {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--accent-text);
+}
+.sndcred__song {
+  font-family: var(--font-display);
+  font-size: 17px;
+  font-weight: 700;
+  line-height: 1.2;
+  color: var(--ink);
+}
+.sndcred__artist {
+  font-family: var(--font-display);
+  font-style: italic;
+  font-size: 13px;
+  color: var(--muted);
+}
+@keyframes sndcred-roll {
+  from { transform: translateY(0); }
+  to { transform: translateY(-50%); }
+}
+.sndcred:hover .sndcred__roll { animation-play-state: paused; }
+@media (prefers-reduced-motion: reduce) {
+  /* A still tracklist cropped by the same fade — not a broken animation. */
+  .sndcred__roll { animation: none; }
 }
 
 .stat .k { font-size: 12.5px; font-weight: 600; color: var(--muted); }

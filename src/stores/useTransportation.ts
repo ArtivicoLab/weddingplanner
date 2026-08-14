@@ -10,4 +10,6 @@ export const useTransportation = createCrud<TransportBooking>("transportBookings
   pickupDate: "",
   pickupTime: "",
   notes: "",
+  cost: 0,
+  amountPaid: 0,
 }));

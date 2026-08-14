@@ -12,6 +12,8 @@ import { useRooms } from "../../stores/useRooms";
 import { useVendors } from "../../stores/useVendors";
 import { useMenu } from "../../stores/useMenu";
 import { useDecor } from "../../stores/useDecor";
+import { useFlowers } from "../../stores/useFlowers";
+import { useTransportation } from "../../stores/useTransportation";
 import { useAppointments } from "../../stores/useAppointments";
 import { useCalendarEntries } from "../../stores/useCalendarEntries";
 import { useContributors } from "../../stores/useContributors";
@@ -23,6 +25,7 @@ import { useSettings } from "../../stores/useSettings";
 import { OCCASION_LABEL, TASK_STATUSES, VENDOR_STATUSES } from "../../lib/types";
 import { CountUp } from "../../components/CountUp";
 import { WeddingCountdown } from "../../components/WeddingCountdown";
+import { SoundtrackCredits } from "../../components/SoundtrackCredits";
 import {
   addDaysISO,
   todayISO,
@@ -46,6 +49,9 @@ import {
   totalContributed,
   totalFinalMenuCost,
   totalDecorPaid,
+  totalFlowerPaid,
+  totalStationeryPaid,
+  totalTransportPaid,
   venueOptionTotal,
   PRIORITY_COLOR,
   TASK_STATUS_LABEL,
@@ -56,7 +62,19 @@ import {
   RSVP_COLOR,
 } from "../../lib/ui";
 import { navigate, type Route } from "../../router";
-import { IconBell, IconCopy, IconDollar, IconGuests, IconMoodboard, IconVenue, IconWedding } from "../../components/icons";
+import {
+  IconBell,
+  IconCopy,
+  IconDollar,
+  IconGuests,
+  IconMoodboard,
+  IconVenue,
+  IconWedding,
+  IconEngagement,
+  IconBridalShower,
+  IconBachelorette,
+  IconHoneymoon,
+} from "../../components/icons";
 import { useToast } from "../../stores/useToast";
 
 function StatTile({
@@ -186,11 +204,13 @@ export function DashboardScreen() {
   const { items: vendors } = useVendors();
   const { items: menuItems } = useMenu();
   const { items: decorItems } = useDecor();
+  const { items: flowerItems } = useFlowers();
   const { items: appointments } = useAppointments();
   const { items: calendarEntries } = useCalendarEntries();
   const { items: contributors } = useContributors();
   const { items: occasionProfiles } = useOccasionProfiles();
   const { items: stationeryItems } = useStationery();
+  const { items: transportBookings } = useTransportation();
   const { items: venueOptions } = useVenueOptions();
   const { items: moodboardImages } = useMoodboard();
   const { currency, weekStart, partner1Name, partner2Name, weddingDate, weddingTime, proposalDate, venueName, totalBudget } = useSettings();
@@ -206,16 +226,21 @@ export function DashboardScreen() {
   const completeTasks = activeTasks.filter((t) => t.status === "Complete");
   const checklistPct = activeTasks.length ? pct(completeTasks.length, activeTasks.length) : 0;
 
-  // Includes vendor payments, the final menu cost, and decor amounts paid,
-  // not just the expense log — see totalVendorPaid's, totalFinalMenuCost's,
-  // and totalDecorPaid's own doc comments for why each has to land somewhere
-  // in this total (they previously showed up nowhere: not here, and vendor
-  // payments were excluded from vendorOwed below by construction).
+  // Includes vendor payments, the final menu cost, and decor/flower/
+  // stationery amounts paid, not just the expense log — see
+  // totalVendorPaid's, totalFinalMenuCost's, totalDecorPaid's,
+  // totalFlowerPaid's, and totalStationeryPaid's own doc comments for why
+  // each has to land somewhere in this total (they previously showed up
+  // nowhere: not here, and vendor payments were excluded from vendorOwed
+  // below by construction).
   const totalSpent =
     expenses.reduce((a, x) => a + (x.amount || 0), 0) +
     totalVendorPaid(vendors) +
     totalFinalMenuCost(menuItems) +
-    totalDecorPaid(decorItems);
+    totalDecorPaid(decorItems) +
+    totalFlowerPaid(flowerItems) +
+    totalStationeryPaid(stationeryItems) +
+    totalTransportPaid(transportBookings);
   // Contributors' pledges are a real addition to totalBudget, same
   // relationship as the Budget screen's own totalAvailable — see
   // totalContributed's doc comment. Computed early so it's available to
@@ -233,6 +258,11 @@ export function DashboardScreen() {
   // Calendar screen's own (unexported) constant — not worth sharing a
   // module for one color string used in two places. ----
   const APPOINTMENT_DOT_COLOR = "var(--accent-2)";
+  // Same value as the full Calendar screen's own TRANSPORT_DOT_COLOR
+  // constant (Transportation's own sidebar icon color) — kept as a separate
+  // local constant for the same "not worth sharing a module for one color
+  // string" reasoning as APPOINTMENT_DOT_COLOR above.
+  const TRANSPORT_DOT_COLOR = "var(--cat-slate)";
   const grid = monthGridISO(today, weekStart);
   const weekdayHeaders = grid.slice(0, 7).map(weekdayShort);
   const tasksByDueDate = new Map<string, typeof tasks>();
@@ -247,8 +277,21 @@ export function DashboardScreen() {
     if (!appointmentsByDate.has(a.date)) appointmentsByDate.set(a.date, []);
     appointmentsByDate.get(a.date)!.push(a);
   }
+  const transportByDueDate = new Map<string, typeof transportBookings>();
+  for (const t of transportBookings) {
+    if (!t.pickupDate) continue;
+    if (!transportByDueDate.has(t.pickupDate)) transportByDueDate.set(t.pickupDate, []);
+    transportByDueDate.get(t.pickupDate)!.push(t);
+  }
 
   // ---- charts ----
+  // Expense-only, same as it's always been — NOT the same money picture as
+  // totalSpent (which also folds in vendor/menu/decor/flower/stationery/
+  // transport payments that have no category of their own to slice by).
+  // Percentages below MUST be computed against this chart's own total
+  // (categorySpendTotal), not totalSpent, or they'd silently fail to add up
+  // to 100% the moment any of that other money exists — confirmed live as
+  // a real bug this session.
   const spendByCategory = (() => {
     const m = new Map<string, number>();
     for (const ex of expenses) {
@@ -257,6 +300,7 @@ export function DashboardScreen() {
     }
     return Array.from(m, ([label, value]) => ({ label, value, color: categoryColor(label) }));
   })();
+  const categorySpendTotal = spendByCategory.reduce((a, s) => a + s.value, 0);
 
   const taskStatusData = TASK_STATUSES.map((s) => ({
     label: TASK_STATUS_LABEL[s],
@@ -287,6 +331,30 @@ export function DashboardScreen() {
     .sort((a, b) => a.sortOrder - b.sortOrder || a.createdAt.localeCompare(b.createdAt))
     .slice(0, 4);
 
+  // ---- pre/post-wedding events: always all 4, regardless of date — unlike
+  // "Coming up" above (a 30-day window), Engagement/Bridal Shower/
+  // Bachelorette typically happen well BEFORE the wedding and would age out
+  // of that list entirely once they're in the past, and Honeymoon is
+  // usually well outside 30 days out too. This is the couple's permanent
+  // at-a-glance summary of all four, done or not. ----
+  const PRE_POST_EVENTS: {
+    occasion: "Engagement" | "BridalShower" | "Bachelorette" | "Honeymoon";
+    label: string;
+    route: Route;
+    Icon: typeof IconEngagement;
+    color: string;
+  }[] = [
+    { occasion: "Engagement", label: "Engagement", route: "engagement", Icon: IconEngagement, color: "var(--cat-rose)" },
+    { occasion: "BridalShower", label: "Bridal Shower", route: "bridalshower", Icon: IconBridalShower, color: "var(--cat-lilac)" },
+    { occasion: "Bachelorette", label: "Bachelor(ette)", route: "bachelorette", Icon: IconBachelorette, color: "var(--cat-marigold)" },
+    { occasion: "Honeymoon", label: "Honeymoon", route: "honeymoon", Icon: IconHoneymoon, color: "var(--cat-sky)" },
+  ];
+  const preWeddingEvents = PRE_POST_EVENTS.map((e) => {
+    const profile = occasionProfiles.find((p) => p.occasion === e.occasion) ?? null;
+    const spent = expenses.filter((x) => x.occasion === e.occasion).reduce((a, x) => a + (x.amount || 0), 0);
+    return { ...e, profile, spent };
+  });
+
   async function copyVenueAddress() {
     if (!winnerVenue) return;
     const text = [winnerVenue.name, winnerVenue.address].filter(Boolean).join(", ");
@@ -296,7 +364,7 @@ export function DashboardScreen() {
     } catch {
       // clipboard permission denied/unavailable (some embedded webviews) —
       // fail visibly instead of silently doing nothing.
-      showToast({ message: "Couldn't copy — your browser blocked clipboard access." });
+      showToast({ message: "Couldn't copy. Your browser blocked clipboard access." });
     }
   }
 
@@ -499,6 +567,15 @@ export function DashboardScreen() {
         sub: o.venue ? `Event · ${o.venue}` : "Event",
         route: OCCASION_ROUTE[o.occasion] ?? ("dashboard" as Route),
       })),
+    ...transportBookings
+      .filter((t) => inWindow(t.pickupDate))
+      .map((t) => ({
+        key: `transport-${t.id}`,
+        date: t.pickupDate,
+        title: t.transportFor || "Transportation booking",
+        sub: t.pickupLocation ? `Pickup · ${t.pickupLocation}` : "Pickup",
+        route: "transportation" as Route,
+      })),
   ]
     .sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0))
     .slice(0, 5);
@@ -522,6 +599,7 @@ export function DashboardScreen() {
               partner2Name={partner2Name}
               venueName={venueName}
             />
+            <SoundtrackCredits />
           </div>
         </div>
       )}
@@ -583,11 +661,14 @@ export function DashboardScreen() {
                 const isWeddingDay = hasWeddingDate && iso === weddingDate;
                 const dayTasks = tasksByDueDate.get(iso) ?? [];
                 const dayAppts = appointmentsByDate.get(iso) ?? [];
-                // Tasks first, then appointments — same ordering convention
-                // as the full Calendar screen's own merged day list.
+                const dayTransport = transportByDueDate.get(iso) ?? [];
+                // Tasks first, then appointments, then transportation
+                // pickups — same ordering convention as the full Calendar
+                // screen's own merged day list.
                 const dayEvents = [
                   ...dayTasks.map((t) => ({ color: PRIORITY_COLOR[t.priority], text: t.task || "Untitled task" })),
                   ...dayAppts.map((a) => ({ color: APPOINTMENT_DOT_COLOR, text: a.title || "Appointment" })),
+                  ...dayTransport.map((t) => ({ color: TRANSPORT_DOT_COLOR, text: t.transportFor || "Transportation" })),
                 ];
                 const extra = dayEvents.length - 1;
                 return (
@@ -720,7 +801,7 @@ export function DashboardScreen() {
                 <div
                   className="chart-statusbar__track"
                   role="img"
-                  aria-label={spendByCategory.map((s) => `${s.label} ${pct(s.value, totalSpent)}%`).join(", ")}
+                  aria-label={spendByCategory.map((s) => `${s.label} ${pct(s.value, categorySpendTotal)}%`).join(", ")}
                 >
                   {spendByCategory.map((s) => (
                     <div key={s.label} title={`${s.label}: ${money(s.value, currency)}`} style={{ flex: s.value, background: s.color }} />
@@ -733,7 +814,7 @@ export function DashboardScreen() {
                         <span className="dashv2-legend__dot" style={{ background: s.color }} />
                         {s.label}
                       </span>
-                      <span className="dashv2-legend__value">{pct(s.value, totalSpent)}%</span>
+                      <span className="dashv2-legend__value">{pct(s.value, categorySpendTotal)}%</span>
                     </div>
                   ))}
                 </div>
@@ -949,6 +1030,33 @@ export function DashboardScreen() {
               ))}
             </div>
           )}
+        </div>
+
+        <div className="card" data-tour="dash-preevents">
+          <div className="section-title" style={{ marginBottom: 12 }}>Pre &amp; Post-Wedding</div>
+          <div className="grid-4">
+            {preWeddingEvents.map((e) => (
+              <button
+                key={e.occasion}
+                type="button"
+                className="hub-card"
+                onClick={() => navigate(e.route)}
+              >
+                <span className="hub-card__ico" style={{ background: e.color }}>
+                  <e.Icon size={20} />
+                </span>
+                <span className="hub-card__label">{e.label}</span>
+                <span className="muted fs-12">
+                  {e.profile?.date && isValidISO(e.profile.date) ? format(fromISO(e.profile.date), "MMM d, yyyy") : "Not set"}
+                </span>
+                {e.profile && e.profile.budget > 0 && (
+                  <span className="fs-12" style={{ fontWeight: 700 }}>
+                    {money(e.spent, currency)} <span className="muted" style={{ fontWeight: 500 }}>/ {money(e.profile.budget, currency)}</span>
+                  </span>
+                )}
+              </button>
+            ))}
+          </div>
         </div>
       </div>
     </>

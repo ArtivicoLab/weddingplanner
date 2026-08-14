@@ -358,11 +358,36 @@ async function tabValues(tab: string): Promise<string[][]> {
     case TAB.Moodboard: rows = (await db.all<MoodboardImage>("moodboardImages")).map(moodboardImageToRow); break;
     case TAB.Decor: rows = (await db.all<DecorItem>("decorItems")).map(decorItemToRow); break;
     case TAB.Flowers: rows = (await db.all<FlowerArrangement>("flowerArrangements")).map(flowerArrangementToRow); break;
-    case TAB.Attire: rows = (await db.all<AttireItem>("attireItems")).map(attireItemToRow); break;
+    // Same pre-migration guard as bootstrap.ts's normalizeAttireItem — this
+    // is a SEPARATE read of raw IndexedDB (not the already-normalized
+    // store), so a legacy record with no photoUrls array reaches here too.
+    // Migrates the old single photoUrl into it rather than just defaulting
+    // to empty, so a push doesn't silently drop an already-saved photo.
+    case TAB.Attire:
+      rows = (await db.all<AttireItem>("attireItems"))
+        .map((a) => {
+          if (Array.isArray(a.photoUrls)) return a;
+          const legacyUrl = (a as unknown as { photoUrl?: string }).photoUrl;
+          return { ...a, photoUrls: legacyUrl ? [legacyUrl] : [] };
+        })
+        .map(attireItemToRow);
+      break;
     case TAB.Accommodation: rows = (await db.all<AccommodationBooking>("accommodationBookings")).map(accommodationBookingToRow); break;
     case TAB.Transportation: rows = (await db.all<TransportBooking>("transportBookings")).map(transportBookingToRow); break;
     case TAB.Schedule: rows = (await db.all<ScheduleItem>("scheduleItems")).map(scheduleItemToRow); break;
-    case TAB.Music: rows = (await db.all<MusicItem>("musicItems")).map(musicItemToRow); break;
+    // Same pre-migration guard as the Attire case above — a SEPARATE read
+    // of raw IndexedDB, not the already-normalized store, so a legacy
+    // record with no `order` reaches here too. Without this it silently
+    // pushes order=0 for every such song (num() defaults undefined to "0",
+    // it doesn't crash) instead of a real sequential position, collapsing
+    // the couple's actual play order into ties the moment they sync.
+    case TAB.Music: {
+      const musicItems = await db.all<MusicItem>("musicItems");
+      const maxOrder = musicItems.reduce((max, m) => (typeof m.order === "number" ? Math.max(max, m.order) : max), 0);
+      let nextOrder = maxOrder + 1;
+      rows = musicItems.map((m) => (typeof m.order === "number" ? m : { ...m, order: nextOrder++ })).map(musicItemToRow);
+      break;
+    }
     case TAB.Packing: rows = (await db.all<PackingItem>("packingItems")).map(packingItemToRow); break;
     case TAB.ShotList: rows = (await db.all<ShotListItem>("shotListItems")).map(shotListItemToRow); break;
     case TAB.Menu: rows = (await db.all<MenuItem>("menuItems")).map(menuItemToRow); break;

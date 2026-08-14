@@ -16,6 +16,7 @@ import { RSVP_LABEL } from "../../lib/ui";
 interface Props {
   open: boolean;
   guestId: string | null;
+  initialInvitedTo?: Occasion;
   onClose: () => void;
 }
 
@@ -82,7 +83,7 @@ function clearGuestDraft() {
   }
 }
 
-export function GuestSheet({ open, guestId, onClose }: Props) {
+export function GuestSheet({ open, guestId, initialInvitedTo, onClose }: Props) {
   const { items: guests, add, update, remove } = useGuests();
   const { mealOptions, guestTags } = useSettings();
   const { show } = useToast();
@@ -131,7 +132,18 @@ export function GuestSheet({ open, guestId, onClose }: Props) {
       setIsChild(draft?.isChild ?? false);
       setSaveTheDateSent(draft?.saveTheDateSent ?? false);
       setInvitationSent(draft?.invitationSent ?? false);
-      setInvitedTo(draft?.invitedTo ?? []);
+      // A stale draft (from ANY previously-abandoned Add Guest attempt
+      // anywhere in the app) must not silently override the occasion this
+      // sheet was actually opened FOR — ?? only falls through on null/
+      // undefined, not on a draft's own (possibly unrelated, possibly
+      // empty) invitedTo array, so an initialInvitedTo passed in was
+      // getting clobbered outright. Merge instead of choosing: keep
+      // whatever the draft already had, just make sure the intended
+      // occasion is in there too.
+      setInvitedTo(() => {
+        const base = draft?.invitedTo ?? [];
+        return initialInvitedTo && !base.includes(initialInvitedTo) ? [...base, initialInvitedTo] : base;
+      });
       setPhone(draft?.phone ?? "");
       setEmail(draft?.email ?? "");
       setAddress(draft?.address ?? "");
@@ -139,7 +151,7 @@ export function GuestSheet({ open, guestId, onClose }: Props) {
       setNotes(draft?.notes ?? "");
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, guestId]);
+  }, [open, guestId, initialInvitedTo]);
 
   // Keep the draft current on every change, add-mode only. An empty name
   // clears it outright — backspacing the name back to nothing reads as
@@ -273,7 +285,7 @@ export function GuestSheet({ open, guestId, onClose }: Props) {
         </label>
       </div>
 
-      <div className="field-row" style={{ marginBottom: "var(--sp-4)" }}>
+      <div className="field-row" style={{ marginBottom: 4 }}>
         <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
           <Checkbox checked={saveTheDateSent} onChange={() => setSaveTheDateSent((v) => !v)} label="Save the date sent" />
           <label className="field__label" style={{ margin: 0, cursor: "pointer" }} onClick={() => setSaveTheDateSent((v) => !v)}>
@@ -287,6 +299,10 @@ export function GuestSheet({ open, guestId, onClose }: Props) {
           </label>
         </div>
       </div>
+      <p className="muted fs-13" style={{ marginTop: 0, marginBottom: "var(--sp-4)" }}>
+        Check these off as you mail things out. The Save the Date page's "Guest progress" count reads straight
+        from the first box — you can also toggle it right from the Guests list without opening this sheet again.
+      </p>
       {rsvp === "Yes" && !invitationSent && (
         <p className="fs-13" style={{ color: "var(--warn)", marginTop: -8, marginBottom: "var(--sp-4)" }}>
           Marked attending, but invitation sent isn't checked yet. Attending is still allowed either way, just don't forget to check it once the invite actually goes out.

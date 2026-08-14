@@ -2,7 +2,9 @@
 import { useEffect, useMemo, useState } from "react";
 import { BottomSheet } from "../../components/BottomSheet";
 import { Checkbox } from "../../components/Checkbox";
+import { GuestPicker } from "../../components/GuestPicker";
 import { useGiftsReceived } from "../../stores/useGiftsReceived";
+import { useGuests } from "../../stores/useGuests";
 import { confirmDialog } from "../../stores/useConfirm";
 import { useToast } from "../../stores/useToast";
 import { todayISO } from "../../lib/dates";
@@ -15,6 +17,7 @@ interface Props {
 
 export function GiftsReceivedSheet({ open, giftId, onClose }: Props) {
   const { items, add, update, remove } = useGiftsReceived();
+  const { items: guests } = useGuests();
   const { show } = useToast();
 
   const editing = useMemo(() => (giftId ? items.find((g) => g.id === giftId) ?? null : null), [giftId, items]);
@@ -87,6 +90,7 @@ export function GiftsReceivedSheet({ open, giftId, onClose }: Props) {
 
   return (
     <BottomSheet open={open} title={editing ? "Edit Gift" : "Add Gift"} onClose={onClose}>
+      <GuestPicker guests={guests} label="Or pick from your guests" onPick={(g) => setGuestName(g.name)} />
       <div className="field">
         <label className="field__label" htmlFor="gift-guest">Guest name</label>
         <input

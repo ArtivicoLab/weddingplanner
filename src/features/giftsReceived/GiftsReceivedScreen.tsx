@@ -4,14 +4,17 @@ import { useMemo, useState } from "react";
 import { Checkbox } from "../../components/Checkbox";
 import { EmptyState } from "../../components/EmptyState";
 import { PageTourButton } from "../../components/PageTourButton";
-import { IconGiftsReceived, IconPlus } from "../../components/icons";
+import { IconEdit, IconGiftsReceived, IconPlus, IconTrash } from "../../components/icons";
 import { useGiftsReceived } from "../../stores/useGiftsReceived";
+import { confirmDialog } from "../../stores/useConfirm";
+import { useToast } from "../../stores/useToast";
 import { onActivateKey } from "../../lib/a11y";
 import { fromISO, format, isValidISO, todayISO } from "../../lib/dates";
 import { GiftsReceivedSheet } from "./GiftsReceivedSheet";
 
 export function GiftsReceivedScreen() {
-  const { items, update } = useGiftsReceived();
+  const { items, update, remove } = useGiftsReceived();
+  const { show } = useToast();
 
   const [sheetOpen, setSheetOpen] = useState(false);
   const [editId, setEditId] = useState<string | null>(null);
@@ -37,6 +40,18 @@ export function GiftsReceivedScreen() {
       thankYouSent: !current,
       thankYouSentDate: !current ? currentDate || todayISO() : currentDate,
     });
+  }
+
+  async function handleDelete(id: string, guestName: string) {
+    const ok = await confirmDialog({
+      title: `Remove ${guestName || "this gift"}?`,
+      message: "This can't be undone.",
+      confirmLabel: "Remove",
+      danger: true,
+    });
+    if (!ok) return;
+    remove(id);
+    show({ message: "Gift removed" });
   }
 
   return (
@@ -72,11 +87,15 @@ export function GiftsReceivedScreen() {
             </div>
           </div>
 
-          <div style={{ marginBottom: "var(--sp-4)" }}>
+          <div style={{ marginBottom: "var(--sp-3)" }}>
             <button className="btn btn--primary btn--auto" data-tour="gifts-add" onClick={openAdd}>
               <IconPlus size={16} /> Add Gift
             </button>
           </div>
+          <p className="muted fs-13" style={{ marginTop: 0, marginBottom: "var(--sp-3)" }}>
+            Check the circle next to a gift once its thank-you has gone out. That's what moves it from "Not
+            thanked yet" to the Thank-you sent count above. Tap the name itself, or the pencil, to edit the gift.
+          </p>
 
           <div className="card expense-list" data-tour="gifts-list" style={{ padding: "4px 16px" }}>
             {sorted.map((g) => (
@@ -100,15 +119,31 @@ export function GiftsReceivedScreen() {
                       {g.giftDescription || "Gift"}
                       {g.dateReceived && isValidISO(g.dateReceived) ? ` · ${format(fromISO(g.dateReceived), "MMM d, yyyy")}` : ""}
                     </span>
-                    {g.thankYouSent && (
-                      <span className="dotchip">
-                        <span className="dotchip__dot" style={{ background: "var(--success)" }} />
-                        Thanked
-                        {g.thankYouSentDate && isValidISO(g.thankYouSentDate) ? ` ${format(fromISO(g.thankYouSentDate), "MMM d")}` : ""}
-                      </span>
-                    )}
+                    <span className="dotchip">
+                      <span
+                        className="dotchip__dot"
+                        style={{ background: g.thankYouSent ? "var(--success)" : "var(--muted)" }}
+                      />
+                      {g.thankYouSent
+                        ? `Thanked${g.thankYouSentDate && isValidISO(g.thankYouSentDate) ? ` ${format(fromISO(g.thankYouSentDate), "MMM d")}` : ""}`
+                        : "Not thanked yet"}
+                    </span>
                   </span>
                 </span>
+                <button
+                  className="icon-btn"
+                  aria-label={`Edit ${g.guestName || "this gift"}`}
+                  onClick={() => openEdit(g.id)}
+                >
+                  <IconEdit size={15} />
+                </button>
+                <button
+                  className="icon-btn"
+                  aria-label={`Remove ${g.guestName || "this gift"}`}
+                  onClick={() => void handleDelete(g.id, g.guestName)}
+                >
+                  <IconTrash size={15} />
+                </button>
               </div>
             ))}
           </div>

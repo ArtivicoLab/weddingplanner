@@ -6,6 +6,8 @@ import { ImageUrlField } from "../../components/ImageUrlField";
 import { useFlowers } from "../../stores/useFlowers";
 import { confirmDialog } from "../../stores/useConfirm";
 import { useToast } from "../../stores/useToast";
+import { useSettings } from "../../stores/useSettings";
+import { money } from "../../lib/ui";
 import { DECOR_STATUSES, type DecorStatus } from "../../lib/types";
 
 interface Props {
@@ -23,6 +25,7 @@ const STATUS_LABEL: Record<DecorStatus, string> = {
 export function FlowersSheet({ open, itemId, onClose }: Props) {
   const { items, add, update, remove } = useFlowers();
   const { show } = useToast();
+  const { currency } = useSettings();
 
   const editing = useMemo(() => (itemId ? items.find((i) => i.id === itemId) ?? null : null), [itemId, items]);
 
@@ -34,6 +37,9 @@ export function FlowersSheet({ open, itemId, onClose }: Props) {
   const [flowersNeeded, setFlowersNeeded] = useState("");
   const [photoUrl, setPhotoUrl] = useState("");
   const [notes, setNotes] = useState("");
+  const [amountPaid, setAmountPaid] = useState("");
+
+  const lineTotal = (Number(costPerUnit) || 0) * (Number(quantity) || 0);
 
   useEffect(() => {
     if (!open) return;
@@ -46,6 +52,7 @@ export function FlowersSheet({ open, itemId, onClose }: Props) {
       setFlowersNeeded(editing.flowersNeeded);
       setPhotoUrl(editing.photoUrl);
       setNotes(editing.notes);
+      setAmountPaid(editing.amountPaid || editing.amountPaid === 0 ? String(editing.amountPaid) : "");
     } else {
       setItem("");
       setFlorist("");
@@ -55,6 +62,7 @@ export function FlowersSheet({ open, itemId, onClose }: Props) {
       setFlowersNeeded("");
       setPhotoUrl("");
       setNotes("");
+      setAmountPaid("");
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, itemId]);
@@ -72,6 +80,7 @@ export function FlowersSheet({ open, itemId, onClose }: Props) {
       flowersNeeded: flowersNeeded.trim(),
       photoUrl: photoUrl.trim(),
       notes,
+      amountPaid: Number(amountPaid) || 0,
     };
     if (editing) update(editing.id, patch);
     else add(patch);
@@ -136,6 +145,33 @@ export function FlowersSheet({ open, itemId, onClose }: Props) {
       </div>
 
       <div className="field">
+        <label className="field__label" htmlFor="flower-paid">
+          Amount paid{lineTotal > 0 ? ` (of ${money(lineTotal, currency)})` : ""}
+        </label>
+        <input
+          id="flower-paid"
+          className="input"
+          type="number"
+          inputMode="decimal"
+          min={0}
+          step="0.01"
+          value={amountPaid}
+          onFocus={(e) => e.target.select()}
+          onChange={(e) => setAmountPaid(e.target.value)}
+        />
+      </div>
+      {lineTotal > 0 && Number(amountPaid) !== lineTotal && (
+        <button
+          type="button"
+          className="btn btn--ghost btn--auto"
+          style={{ marginTop: -8, marginBottom: 14 }}
+          onClick={() => setAmountPaid(String(lineTotal))}
+        >
+          Mark as paid in full
+        </button>
+      )}
+
+      <div className="field">
         <label className="field__label" htmlFor="flower-status">Status</label>
         <select id="flower-status" className="select" value={status} onChange={(e) => setStatus(e.target.value as DecorStatus)}>
           {DECOR_STATUSES.map((s) => (
@@ -150,6 +186,21 @@ export function FlowersSheet({ open, itemId, onClose }: Props) {
       </div>
 
       <ImageUrlField id="flower-photo" label="Photo URL" value={photoUrl} onChange={setPhotoUrl} />
+
+      {photoUrl.trim() && (
+        <div
+          style={{
+            width: "100%",
+            aspectRatio: "16 / 9",
+            borderRadius: "var(--r-input)",
+            overflow: "hidden",
+            background: "var(--surface-2)",
+            marginBottom: 16,
+          }}
+        >
+          <img src={photoUrl.trim()} alt="" style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }} />
+        </div>
+      )}
 
       <div className="field">
         <label className="field__label" htmlFor="flower-notes">Notes</label>
