@@ -1884,8 +1884,10 @@ img { max-width: 100%; display: block; }
 .hero-top .page-title { margin-bottom: 0; }
 .hero-top .page-sub { margin: 7px 0 0; }
 /* Inside the hero, stats live as one unified strip with internal dividers
-   instead of separate floating cards: nesting 4 shadowed cards inside an
-   already-shadowed hero card would double up the "floating" effect. */
+   instead of separate floating cards: nesting individually shadowed cards
+   inside an already-shadowed hero card would double up the "floating"
+   effect (see DashboardScreen's countdown-band stat-row, its one real
+   consumer). */
 .hero .stat-row {
   margin-top: var(--sp-5);
   flex-wrap: wrap;
@@ -3826,17 +3828,14 @@ img { max-width: 100%; display: block; }
    `.app--dashboard` since no other screen has equivalent content to
    reflow that way. */
 
+/* Only rendered pre-date (no wedding date set yet, so no hero card exists
+   to fold stats into) — see DashboardScreen. Once a date is set, the three
+   non-countdown tiles move inside the hero's own .stat-row instead. */
 .app--dashboard .app__main .dashv2-stats {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: var(--sp-4);
   margin-bottom: var(--sp-5);
-}
-/* When the Days-to-go tile is promoted to its own full-width countdown band
-   (see DashboardScreen), the three remaining tiles share the row. Must stay
-   BEFORE the mobile media override below so 1-column still wins there. */
-.app--dashboard .app__main .dashv2-stats--three {
-  grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 /* Stat-tile BOX look promoted app-wide, but only for a `.stat` that's
    actually a grid tile — a direct child of `.stat-row` (every screen's

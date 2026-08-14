@@ -586,8 +586,12 @@ export function DashboardScreen() {
       <div className="dashv2-header" />
 
       {/* With a date set, Days-to-go gets the full hero countdown as its own
-          band and the remaining three tiles share the row; without one, the
-          original 4-tile grid keeps the "Set your date" nudge. */}
+          band and the remaining three tiles join it as a second divided
+          strip INSIDE the same card (reusing .hero .stat-row's existing
+          plain-strip reset) instead of their own separately boxed row right
+          below — two individually-bordered cards touching with no content
+          between them read as redundant nesting. Without a date, there's no
+          hero card to fold into, so all four stay the original boxed grid. */}
       {hasWeddingDate && (
         <div className="hero dashv2-cdband">
           <div className="hero-body">
@@ -599,16 +603,23 @@ export function DashboardScreen() {
               partner2Name={partner2Name}
               venueName={venueName}
             />
+            <div className="stat-row" data-tour="dash-stats">
+              <StatTile label="Checklist done" value={checklistPct} fmt={(n) => `${n}%`} />
+              <StatTile label="Total spent" value={totalSpent} fmt={(n) => money(n, currency)} />
+              <StatTile label="Guests confirmed" value={rsvpYes} fmt={(n) => `${n}/${guests.length}`} highlight />
+            </div>
             <SoundtrackCredits />
           </div>
         </div>
       )}
-      <div className={`dashv2-stats${hasWeddingDate ? " dashv2-stats--three" : ""}`} data-tour="dash-stats">
-        {!hasWeddingDate && <StatTile label={countdownLabel} value={countdownValue} accent />}
-        <StatTile label="Checklist done" value={checklistPct} fmt={(n) => `${n}%`} />
-        <StatTile label="Total spent" value={totalSpent} fmt={(n) => money(n, currency)} />
-        <StatTile label="Guests confirmed" value={rsvpYes} fmt={(n) => `${n}/${guests.length}`} highlight />
-      </div>
+      {!hasWeddingDate && (
+        <div className="dashv2-stats" data-tour="dash-stats">
+          <StatTile label={countdownLabel} value={countdownValue} accent />
+          <StatTile label="Checklist done" value={checklistPct} fmt={(n) => `${n}%`} />
+          <StatTile label="Total spent" value={totalSpent} fmt={(n) => money(n, currency)} />
+          <StatTile label="Guests confirmed" value={rsvpYes} fmt={(n) => `${n}/${guests.length}`} highlight />
+        </div>
+      )}
 
       <div className="dashv2-body">
         <div className="card" data-tour="dash-attention">
