@@ -171,6 +171,19 @@ export function SettingsScreen() {
   async function submitRelink() {
     const value = relinkValue.trim();
     if (!value) return;
+    // Linking pulls the target sheet's contents over whatever is on this
+    // device. Fine on a fresh device (the flow's original scenario), but a
+    // CONNECTED device is actively syncing somewhere else, so switching
+    // deserves an explicit yes before anything is overwritten.
+    if (connected) {
+      const ok = await confirmDialog({
+        title: "Switch to that sheet?",
+        message:
+          "This device will load everything from the sheet you pasted and sync there from now on. Anything here that only exists in the currently linked sheet stays in that sheet in your Drive, it just stops syncing to this device.",
+        confirmLabel: "Switch sheet",
+      });
+      if (!ok) return;
+    }
     const ok = await relink(value);
     if (ok) {
       setRelinkOpen(false);
@@ -343,6 +356,14 @@ export function SettingsScreen() {
                 <button className="btn btn--ghost btn--auto" onClick={() => disconnect()}>
                   Disconnect
                 </button>
+                {/* Visible while connected too — the "wrong sheet" recovery
+                    (e.g. a second browser minted a duplicate sheet because it
+                    had no remembered id) used to require knowing to
+                    Disconnect first just to reveal this, which nobody
+                    guessed. */}
+                <button className="btn btn--ghost btn--auto" onClick={() => setRelinkOpen((v) => !v)}>
+                  Use a different sheet
+                </button>
               </>
             ) : (
               <>
@@ -368,7 +389,7 @@ export function SettingsScreen() {
           </div>
         </div>
 
-        {hasClientId && !connected && relinkOpen && (
+        {hasClientId && relinkOpen && (
           <div className="srow__extra field" style={{ marginBottom: 0 }}>
             <label className="field__label" htmlFor="set-relink">
               Sheet link or ID
