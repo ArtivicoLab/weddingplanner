@@ -12,11 +12,11 @@
 // (see sync.connect) — a logged-in user should see their own blank planner.
 import { create } from "zustand";
 
-// TEMP: flip back to true to restore the "Demo" badge + banner once Etsy
-// listing screenshots are done. Sample data and demo-mode logic underneath
-// are completely untouched — this only hides the visual indicators that
-// reveal it's demo data, so photos don't show "Demo" watermarks.
-export const SHOW_DEMO_INDICATORS = false;
+// Gates the "Demo" badge + banner. Flipped off temporarily for the Etsy
+// listing screenshots (2026-08), back on since — the indicators exist so a
+// real user never mistakes sample data for their own saved data. Sample
+// data and demo-mode logic underneath don't depend on this flag.
+export const SHOW_DEMO_INDICATORS = true;
 
 const DEMO_KEY = "ep.demoMode";
 

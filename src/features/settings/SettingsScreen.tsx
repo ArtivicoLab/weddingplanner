@@ -278,7 +278,12 @@ export function SettingsScreen() {
             <div className="srow__hint">Your license for this device.</div>
           </div>
           <div className="srow__control">
-            {activated ? (
+            {/* `|| connected` covers a device that got connected before the
+                Connect button was actually gated on activation (the gate was
+                documented but never enforced until 2026-08) — a live working
+                sync IS the thing the code unlocks, so keeping the unlock
+                input up next to "Connected" read as a bug. */}
+            {activated || connected ? (
               <span className="status-pill status-pill--ok">✓ Activated</span>
             ) : (
               <div className="spread spread--gap8">
@@ -306,7 +311,9 @@ export function SettingsScreen() {
                 ? "Not set up in this build yet — everything still works fully offline."
                 : connected
                   ? "Connected. Your data lives in your own Google Drive."
-                  : "Connect to back up your data and sync it across devices."}
+                  : activated
+                    ? "Connect to back up your data and sync it across devices."
+                    : "Enter your access code above first, then connect to back up your data and sync it across devices."}
             </div>
             {/* Explicit, not just implied by the "Connected" hint above — if
                 you have several Google accounts this is the one place that
@@ -339,7 +346,18 @@ export function SettingsScreen() {
               </>
             ) : (
               <>
-                <button className="btn btn--primary btn--auto" disabled={busy} onClick={() => void connect()}>
+                {/* Gated on activation — this is what the access code
+                    unlocks (see types.ts's `activated` doc comment and the
+                    unlock toast, which both promised this all along; the
+                    button just never enforced it). Disabled-with-a-reason
+                    rather than hidden, so a buyer who scrolls here first
+                    still learns the order of operations. */}
+                <button
+                  className="btn btn--primary btn--auto"
+                  disabled={busy || !activated}
+                  title={activated ? undefined : "Enter your access code above to unlock Google Sheets sync"}
+                  onClick={() => void connect()}
+                >
                   {busy ? "Connecting…" : "Connect Google"}
                 </button>
                 <button className="btn btn--ghost btn--auto" onClick={() => setRelinkOpen((v) => !v)}>
