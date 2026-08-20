@@ -206,7 +206,7 @@ function MusicRow({
           {item.artist && <span className="muted fs-13">{item.artist}</span>}
         </span>
       </span>
-      <span className="row" data-tour="music-reorder" style={{ gap: 2 }}>
+      <span className="reorder-btns" data-tour="music-reorder">
         <button
           className="icon-btn"
           aria-label={`Play ${item.song || "this song"} earlier`}

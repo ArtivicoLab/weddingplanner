@@ -653,10 +653,16 @@ export function buildSample(): Seed {
   ];
 
   // ---------------- Moodboard ----------------
+  // Bundled locally (public/moodboard/) rather than hotlinked, same reason
+  // every deco/sticker asset is local: demo mode has to render identically
+  // offline and on the deployed static site with no dependency on a
+  // third-party URL staying alive. Sample/demo content only — a real
+  // couple's own moodboard is whatever external links they paste in
+  // themselves (see MoodboardScreen's own doc comment).
   const moodboardImages: MoodboardImage[] = [
-    { id: newId(), imageUrl: "", caption: "Blush + sage color palette", sortOrder: 1, createdAt: ts, updatedAt: ts },
-    { id: newId(), imageUrl: "", caption: "Garden ceremony arch inspiration", sortOrder: 2, createdAt: ts, updatedAt: ts },
-    { id: newId(), imageUrl: "", caption: "Reception tablescape", sortOrder: 3, createdAt: ts, updatedAt: ts },
+    { id: newId(), imageUrl: "/moodboard/beach-path.webp", caption: "Coastal ceremony backdrop", sortOrder: 1, createdAt: ts, updatedAt: ts },
+    { id: newId(), imageUrl: "/moodboard/neutral-lounge.webp", caption: "Neutral, minimalist lounge styling", sortOrder: 2, createdAt: ts, updatedAt: ts },
+    { id: newId(), imageUrl: "/moodboard/autumn-couple.webp", caption: "Cozy autumn keepsake illustration", sortOrder: 3, createdAt: ts, updatedAt: ts },
   ];
 
   // ---------------- Decor ----------------

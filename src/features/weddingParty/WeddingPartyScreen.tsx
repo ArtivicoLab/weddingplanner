@@ -228,7 +228,7 @@ function AisleRow({
         <span className="task__title">{pairLabel || "Unnamed position"}</span>
         {position.notes && <span className="task__meta"><span className="muted fs-13">{position.notes}</span></span>}
       </span>
-      <span className="row" style={{ gap: 2 }}>
+      <span className="reorder-btns">
         <button
           className="icon-btn"
           aria-label="Move earlier"

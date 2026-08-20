@@ -134,7 +134,7 @@ function SpeechRow({
           </span>
         </span>
       </span>
-      <span className="row" data-tour="speeches-reorder" style={{ gap: 2 }}>
+      <span className="reorder-btns" data-tour="speeches-reorder">
         <button
           className="icon-btn"
           aria-label={`Move ${speech.speaker || "this speech"} earlier`}

@@ -1838,6 +1838,15 @@ img { max-width: 100%; display: block; }
   .grid-2 { grid-template-columns: 1fr; }
 }
 .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--sp-3); }
+/* Its one consumer (Save the Date's three template previews) packs a whole
+   card's worth of couple-name/date/venue text into each column — three
+   equal thirds of a phone-width page crushes "Jamie Rivera & Alex Chen"
+   down to one word per line. Full-width and stacked below 900px, same
+   split the rest of the app uses for its own mobile/desktop switch; still
+   side by side at desktop where there's room to actually compare them. */
+@media (max-width: 899px) {
+  .grid-3 { grid-template-columns: 1fr; }
+}
 /* 2x2 on phones — deliberately does NOT collapse to 1 column the way
    .grid-2 now does above: a stat tile is short (a label + a number), not a
    dense form, so 2-across stays readable at phone width and a flat
@@ -2948,6 +2957,15 @@ img { max-width: 100%; display: block; }
   color: var(--muted);
 }
 .icon-btn:hover { color: var(--accent); border-color: var(--accent-soft); background: var(--accent-soft); }
+/* Wraps an up/down swap-adjacent reorder pair (Music, Speeches, Wedding
+   Party's Aisle Order — all the same pattern). Stacked vertically, not
+   side by side: up-then-down reads as the vertical reorder it actually
+   performs, and it costs less width in an already-busy row that also has
+   edit/delete buttons. This used to be `className="row"` with an inline
+   `style={{ gap: 2 }}` — no `.row` class has ever existed in this file, so
+   that span rendered as plain untouched inline content and the intended
+   gap silently did nothing. */
+.reorder-btns { display: flex; flex-direction: column; gap: 3px; flex: none; }
 
 .searchbar {
   display: flex;

@@ -2,7 +2,6 @@
 // single-wedding app). Writes straight through to Settings, same
 // no-local-draft-state pattern SettingsScreen already uses: every field is
 // wired directly to useSettings().update(...), nothing buffered locally.
-import { IconWedding } from "../../components/icons";
 import { PageTourButton } from "../../components/PageTourButton";
 import { WeddingCountdown } from "../../components/WeddingCountdown";
 import { useSettings } from "../../stores/useSettings";
@@ -90,9 +89,6 @@ export function WeddingScreen() {
                 </p>
               )}
             </div>
-            <span className="hub-card__ico" style={{ background: "var(--cat-rose)", flex: "none" }}>
-              <IconWedding size={22} />
-            </span>
           </div>
         </div>
       </div>
