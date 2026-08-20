@@ -6,11 +6,16 @@
 import { navigate, type Route } from "../router";
 import { TAB_BAR_ITEMS } from "../nav";
 import { useLiveTicker } from "../stores/useLiveTicker";
+import { useNavBadges } from "../stores/useNavBadges";
 import { IconGrid } from "./icons";
 
 export function TabBar({ active }: { active: Route }) {
   const liveOn = useLiveTicker((s) => s.on);
   const toggleLive = useLiveTicker((s) => s.toggle);
+  // Same shared badges as the Sidebar/More hub (see useNavBadges' own doc
+  // comment) — Checklist/Budget/Guests are the 3 pinned routes here that
+  // carry one; Dashboard never has one.
+  const badges = useNavBadges();
   const moreActive = !TAB_BAR_ITEMS.some((i) => i.route === active) && active !== "settings" && active !== "privacy";
 
   return (
@@ -28,6 +33,7 @@ export function TabBar({ active }: { active: Route }) {
       <div className="tabbar__scroll">
         {TAB_BAR_ITEMS.map(({ route, label, Icon }) => {
           const on = active === route;
+          const badge = badges[route];
           return (
             <button
               key={route}
@@ -38,6 +44,11 @@ export function TabBar({ active }: { active: Route }) {
             >
               <span className="tabbar__iconwrap">
                 <Icon />
+                {badge && (
+                  <span className="navbadge" title={badge.title}>
+                    {badge.short ?? badge.value}
+                  </span>
+                )}
               </span>
               <span>{label}</span>
             </button>
@@ -49,7 +60,7 @@ export function TabBar({ active }: { active: Route }) {
           data-tour="nav-more"
           onClick={() => navigate("more")}
         >
-          <span className="tabbar__iconwrap">
+          <span className="tabbar__iconwrap tabbar__moregrid">
             <IconGrid />
           </span>
           <span>More</span>

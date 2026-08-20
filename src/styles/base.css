@@ -1032,6 +1032,26 @@ img { max-width: 100%; display: block; }
   50% { transform: rotate(1.4deg); }
 }
 .tabbar__iconwrap { position: relative; }
+/* The More tile's grid icon stays quietly alive: lucide's LayoutGrid is
+   four <rect>s (drawn top-left → top-right → bottom-right → bottom-left),
+   so nth-child delays make each square pop in a clockwise wave, then the
+   whole icon rests for the remainder of the cycle. transform-box:
+   fill-box makes each rect scale around its OWN center — without it SVG
+   transforms pivot on the viewBox origin and the squares would fly apart
+   instead of pulsing in place. */
+.tabbar__moregrid rect {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: more-square 3.6s var(--ease) infinite;
+}
+.tabbar__moregrid rect:nth-child(2) { animation-delay: 140ms; }
+.tabbar__moregrid rect:nth-child(3) { animation-delay: 280ms; }
+.tabbar__moregrid rect:nth-child(4) { animation-delay: 420ms; }
+@keyframes more-square {
+  0%, 16%, 100% { transform: none; opacity: 1; }
+  8% { transform: scale(1.3); opacity: 0.65; }
+}
+@media (prefers-reduced-motion: reduce) { .tabbar__moregrid rect { animation: none; } }
 .tabbar__unpin {
   position: absolute;
   top: -6px;
@@ -1792,7 +1812,20 @@ img { max-width: 100%; display: block; }
   transition: transform 0.12s var(--ease);
 }
 .hub-card:active { transform: scale(0.95); }
+/* The icon squares cascade in when the More hub opens — a springy pop
+   (overshoot then settle), staggered per tile via --d (set inline in
+   MoreScreen.tsx in reading order, so the wave flows down the page).
+   `backwards` keeps a tile invisible until its own delay arrives instead
+   of flashing at full opacity first. Composes with .app__main's page-in:
+   that fades the whole page, this pops each square inside it. */
+@keyframes hub-ico-in {
+  0% { opacity: 0; transform: scale(0.4) rotate(-8deg); }
+  62% { opacity: 1; transform: scale(1.12) rotate(2deg); }
+  100% { opacity: 1; transform: none; }
+}
+@media (prefers-reduced-motion: reduce) { .hub-card__ico { animation: none !important; } }
 .hub-card__ico {
+  animation: hub-ico-in 380ms var(--ease) var(--d, 0ms) backwards;
   position: relative;
   width: 46px;
   height: 46px;
