@@ -9,6 +9,7 @@ import { TabBar } from "./components/TabBar";
 import { Sidebar } from "./components/Sidebar";
 import { DemoBanner } from "./components/DemoBanner";
 import { ReconnectBanner } from "./components/ReconnectBanner";
+import { FreshSheetBanner } from "./components/FreshSheetBanner";
 import { UpdatePrompt } from "./components/UpdatePrompt";
 import { Toaster } from "./components/Toast";
 import { ConfirmHost } from "./components/ConfirmDialog";
@@ -91,6 +92,7 @@ export default function App() {
         <Header />
         <DemoBanner />
         <ReconnectBanner />
+        <FreshSheetBanner />
         <main className="app__main" key={route}>
           <CornerDecor />
           {route === "dashboard" && <DashboardScreen />}

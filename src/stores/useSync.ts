@@ -38,6 +38,10 @@ interface SyncState {
       Called from useSettings.update(). */
   touchSettings: () => void;
 
+  /** True while this browser has a just-created brand-new sheet and the
+      "did you mean to link an old one?" banner should show. */
+  freshSheet: boolean;
+  dismissFreshSheet: () => void;
   connect: () => Promise<void>;
   relink: (idOrUrl: string) => Promise<boolean>;
   disconnect: () => void;
@@ -93,6 +97,7 @@ export const useSync = create<SyncState>((set, get) => ({
   error: "",
   wrongAccount: false,
   needsReauth: false,
+  freshSheet: sync.hasFreshSheetNotice(),
 
   setStatus: (status) => set({ status }),
 
@@ -111,6 +116,7 @@ export const useSync = create<SyncState>((set, get) => ({
         busy: false,
         wrongAccount: false,
         needsReauth: false,
+        freshSheet: sync.hasFreshSheetNotice(),
         status: "synced",
       });
     } catch (e) {
@@ -134,6 +140,7 @@ export const useSync = create<SyncState>((set, get) => ({
         connected: true,
         spreadsheetId: sync.getSpreadsheetId(),
         busy: false,
+        freshSheet: false,
         status: "synced",
       });
       return true;
@@ -145,6 +152,11 @@ export const useSync = create<SyncState>((set, get) => ({
       });
       return false;
     }
+  },
+
+  dismissFreshSheet: () => {
+    sync.dismissFreshSheetNotice();
+    set({ freshSheet: false });
   },
 
   disconnect: () => {

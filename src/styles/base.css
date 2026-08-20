@@ -1667,7 +1667,7 @@ img { max-width: 100%; display: block; }
 .syncpill__email::before { content: "· "; }
 @media (max-width: 480px) { .syncpill__email { max-width: 90px; } }
 
-.demobar, .reconnectbar, .updatebar {
+.demobar, .reconnectbar, .updatebar, .freshsheetbar {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -1678,8 +1678,23 @@ img { max-width: 100%; display: block; }
 }
 .demobar { background: var(--accent-soft); color: var(--accent-text); }
 .reconnectbar { background: var(--warn); color: #fff; }
+/* Accent, not warn: nothing is broken, the app just needs an answer to one
+   question. The dismiss X is its own control so "go fix it" and "this is
+   fine" are two separate, deliberate taps. */
+.freshsheetbar { background: var(--accent-2); color: #fff; }
+.freshsheetbar__dismiss {
+  border: none;
+  background: rgba(255,255,255,0.18);
+  color: #fff;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  flex: none;
+}
 .updatebar { background: var(--accent-2); color: #fff; justify-content: center; position: sticky; top: 0; z-index: 15; }
-.demobar__btn, .reconnectbar__btn, .updatebar__btn {
+.demobar__btn, .reconnectbar__btn, .updatebar__btn, .freshsheetbar__btn {
   border: none;
   border-radius: var(--r-pill);
   padding: 6px 12px;

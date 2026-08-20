@@ -841,10 +841,34 @@ export async function connect(): Promise<string> {
   }
   const id = await createSpreadsheet(SPREADSHEET_TITLE, ALL_TABS, true);
   setSpreadsheetId(id);
+  // A brand-new sheet was just minted because THIS browser had no remembered
+  // id — which is also exactly what an accidental duplicate looks like (a
+  // second browser/device connecting with drive.file can't see the couple's
+  // existing sheet, so it silently creates another one; happened for real,
+  // 2026-08). Leave a persistent notice for the UI (FreshSheetBanner) to ask
+  // the one question the app can't answer itself: did you MEAN to start
+  // fresh, or do you have an old sheet to link back? Cleared by dismissing
+  // the banner or by relink() below (linking an old sheet IS the answer).
+  // Deliberately NOT set by createNewSheet() — that flow is an explicit,
+  // confirmed "start a new sheet" choice, so the question is already
+  // answered.
+  localStorage.setItem(LS_FRESH_SHEET, "1");
   await pushAll(true); // seed the new sheet with whatever is on-device now
   await syncAccessCode(id, true);
   await rememberAccountEmail(true);
   return id;
+}
+
+const LS_FRESH_SHEET = "ep.freshSheetNotice";
+
+/** True while the "this browser just created a brand-new sheet, did you
+    mean to link an old one?" notice should show. */
+export function hasFreshSheetNotice(): boolean {
+  return localStorage.getItem(LS_FRESH_SHEET) === "1";
+}
+
+export function dismissFreshSheetNotice(): void {
+  localStorage.removeItem(LS_FRESH_SHEET);
 }
 
 /**
@@ -891,6 +915,8 @@ export async function relink(idOrUrl: string): Promise<void> {
   await pull(true);
   await syncAccessCode(id, true);
   await rememberAccountEmail(true);
+  // Linking an existing sheet answers the fresh-sheet question definitively.
+  dismissFreshSheetNotice();
 }
 
 /**
